@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -982,9 +983,16 @@ private fun StopwatchPage(state: HomeState) {
     @Composable
     fun FaceBlock(m: Modifier) {
         Box(m.clip(Big).background(cardBg())) {
-            BlockText(swMain(ms), pal.onGround, Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 52.dp, bottom = 56.dp))
+            Row(
+                Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 52.dp, bottom = 56.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom,
+            ) {
+                BlockText(swMain(ms), pal.onGround, Modifier.weight(1f).fillMaxHeight())
+                // The hundredths, small and dim beside the digits instead of in the corner.
+                BlockText("%02d".format((ms / 10) % 100), pal.onGround.copy(alpha = 0.4f), Modifier.width(blockWidth("00", 2.6f)).height((2.6f * 5f).dp))
+            }
             Label("STOPWATCH", Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
-            Label(if (laps.isNotEmpty()) "LAP ${laps.size + 1}  ${swFull(ms - laps.last())}" else ".%02d".format((ms / 10) % 100), Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
+            Label(if (laps.isNotEmpty()) "LAP ${laps.size + 1}  ${swFull(ms - laps.last())}" else if (on) "RUNNING" else if (ms > 0L) "PAUSED" else "READY", Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
             Squares(30, Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 22.dp)) { ms > 0L && it <= ((ms / 2000) % 30).toInt() }
         }
     }
@@ -1204,7 +1212,7 @@ private fun TimerPage(state: HomeState) {
         Column(mod.clip(Big).background(cardBg()).padding(horizontal = 18.dp, vertical = if (land) 12.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 Label("TIMER", Modifier.weight(1f))
-                Label(if (totalSec > 0) "RINGS $ends" else "SCROLL TO SET")
+                Spacer(Modifier.size(0.dp))
             }
             Box(Modifier.fillMaxWidth()) {
                 Box(Modifier.align(Alignment.Center).fillMaxWidth().height(64.dp).clip(Mid).background(deepBg()))
@@ -1218,6 +1226,11 @@ private fun TimerPage(state: HomeState) {
             }
             Row(Modifier.fillMaxWidth()) {
                 listOf("HOURS", "MIN", "SEC").forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Label(it) } }
+            }
+            HairLine()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label("RINGS AT", Modifier.weight(1f))
+                BasicText(if (totalSec > 0) ends else "--:--", style = dispStyle(pal.onGround.copy(alpha = if (totalSec > 0) 1f else 0.3f), 26), maxLines = 1)
             }
         }
     }
@@ -1248,7 +1261,7 @@ private fun TimerPage(state: HomeState) {
             Column(Modifier.fillMaxWidth().clip(Big).background(cardBg()).padding(horizontal = 18.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth()) {
                     Label("TIMER", Modifier.weight(1f))
-                    Label(if (totalSec > 0) "RINGS $ends" else "SCROLL TO SET")
+                    Spacer(Modifier.size(0.dp))
                 }
                 Box(Modifier.fillMaxWidth()) {
                     Box(Modifier.align(Alignment.Center).fillMaxWidth().height(64.dp).clip(Mid).background(deepBg()))
@@ -1263,10 +1276,25 @@ private fun TimerPage(state: HomeState) {
                 Row(Modifier.fillMaxWidth()) {
                     listOf("HOURS", "MIN", "SEC").forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Label(it) } }
                 }
+                HairLine()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Label("RINGS AT", Modifier.weight(1f))
+                    BasicText(if (totalSec > 0) ends else "--:--", style = dispStyle(pal.onGround.copy(alpha = if (totalSec > 0) 1f else 0.3f), 26), maxLines = 1)
+                }
             }
-            Row(Modifier.fillMaxWidth().height(76.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(Triple(5, "5", "MIN"), Triple(10, "10", "MIN"), Triple(30, "30", "MIN"), Triple(60, "1", "HOUR")).forEach { (mins, big, unit) ->
-                    PresetCard(big, unit, totalSec == mins * 60L, Modifier.weight(1f).fillMaxHeight()) { set(mins / 60, mins % 60, 0) }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 5, 10, 15, 20, 30, 45, 60, 90, 120).forEach { mins ->
+                    val on = totalSec == mins * 60L
+                    Box(
+                        Modifier.height(44.dp).clip(CircleShape).background(if (on) pal.onGround else cardBg())
+                            .clickable { set(mins / 60, mins % 60, 0) }.padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            if (mins >= 60 && mins % 60 == 0) "${mins / 60} HR" else "$mins MIN",
+                            style = monoStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.75f), 13), maxLines = 1,
+                        )
+                    }
                 }
             }
         }

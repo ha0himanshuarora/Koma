@@ -483,6 +483,11 @@ fun FocusScreen(state: HomeState, embedded: Boolean = false) {
             }
             Spacer(Modifier.height(4.dp))
         }
+        if (tab == 0) {
+            SlideTrack("SLIDE TO START", "play", reverse = false, knobBg = pal.onGround, knobInk = pal.ground) {
+                state.startFocusAsk(minutes, bags.getOrNull(idx)?.apps ?: emptyList(), state.prefs.quickStrict) { state.goHome() }
+            }
+        }
         if (!embedded) NavPill(state, tab) { tab = it }
     }
 }
@@ -657,46 +662,51 @@ private fun TimerTab(state: HomeState, bags: List<Bag>, bagIdx: Int, onBag: (Int
     val strict = state.prefs.quickStrict
     val ends = now.plusMinutes(minutes.toLong()).format(DateTimeFormatter.ofPattern(TimeFmt.pattern(), Locale.getDefault())).uppercase()
 
-    Box(Modifier.fillMaxWidth().height(190.dp).clip(Big).background(cardBg())) {
-        BlockText(hhmm(minutes), pal.onGround, Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 52.dp))
-        BasicText("SESSION", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
-        BasicText("ENDS $ends", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
-        BasicText(minText(minutes), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 11), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
-    }
-
-    val presets = listOf(Triple(15, "15", "MIN"), Triple(25, "25", "MIN"), Triple(45, "45", "MIN"), Triple(60, "1", "HOUR"), Triple(90, "90", "MIN"), Triple(180, "3", "HOURS"))
-    presets.chunked(3).forEach { row ->
-        Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            row.forEach { (m, big, unit) -> PresetCard(big, unit, minutes == m, Modifier.weight(1f).fillMaxHeight()) { setMinutes(m) } }
+    // 1. How long: the big digits, when it ends, and the ruler with its minus and plus, all in one card.
+    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg())) {
+        Box(Modifier.fillMaxWidth().height(172.dp)) {
+            BlockText(hhmm(minutes), pal.onGround, Modifier.fillMaxSize().padding(start = 26.dp, top = 50.dp, end = 26.dp, bottom = 24.dp))
+            BasicText("SESSION", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
+            BasicText("ENDS $ends", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
+        }
+        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            HoldStep(-1, minutes, setMinutes)
+            DurationRuler(minutes, setMinutes, Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp))
+            HoldStep(1, minutes, setMinutes)
         }
     }
 
-    Row(Modifier.fillMaxWidth().height(84.dp).clip(Big).background(cardBg()), verticalAlignment = Alignment.CenterVertically) {
-        HoldStep(-1, minutes, setMinutes)
-        DurationRuler(minutes, setMinutes, Modifier.weight(1f).fillMaxHeight().padding(vertical = 12.dp))
-        HoldStep(1, minutes, setMinutes)
+    // 2. Quick picks: one row.
+    Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(15 to "15m", 25 to "25m", 45 to "45m", 60 to "1h", 90 to "90m").forEach { (m, t) ->
+            val on = minutes == m
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (on) pal.onGround else cardBg()).clickable { setMinutes(m) },
+                contentAlignment = Alignment.Center,
+            ) { BasicText(t, style = monoStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.8f), 13, bold = on), maxLines = 1) }
+        }
     }
 
-    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BasicText("ALLOWED APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            bags.forEachIndexed { i, b ->
-                val on = i == bagIdx
-                Box(
-                    Modifier.clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable { onBag(i) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                    BasicText("${b.name}  ${b.apps.size}", style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.7f), 15, medium = on), maxLines = 1)
+    // 3. The rules for this session: which apps stay open, and whether there is a way out.
+    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg())) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("ALLOWED APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.weight(1f))
+                BasicText("${bag?.apps?.size ?: 0} APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                bags.forEachIndexed { i, b ->
+                    val on = i == bagIdx
+                    Box(
+                        Modifier.clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable { onBag(i) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        BasicText(b.name, style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.7f), 15, medium = on), maxLines = 1)
+                    }
                 }
             }
         }
-    }
-
-    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg())) {
-        ToggleRow("Strict mode", "", strict) { state.prefs.quickStrict = it }
-    }
-
-    SlideTrack("SLIDE TO START", "play", reverse = false, knobBg = pal.onGround, knobInk = pal.ground) {
-        state.startFocusAsk(minutes, bag?.apps ?: emptyList(), state.prefs.quickStrict) { state.goHome() }
+        HairLine()
+        ToggleRow("Strict mode", "No way out until the timer ends", strict) { state.prefs.quickStrict = it }
     }
 }
 
@@ -836,12 +846,39 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
     val end = (p.startMin + p.durationMin) % 1440
     val digit = if (p.enabled) pal.onGround else pal.onGround.copy(alpha = 0.4f)
 
-    Column(Modifier.fillMaxWidth().height(173.dp).clip(Big).background(cardBg()).padding(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.SpaceBetween) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+    // 1. Which routine: three small buttons, each with its start time and a dot that is lit while it is on.
+    Row(Modifier.fillMaxWidth().height(68.dp).clip(CircleShape).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (i in 0 until 3) {
+            val pi = planAt(i)
+            val on = i == sel
+            Row(
+                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (on) surfaceColor(0.1f) else Color.Transparent).clickable { sel = i },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (pi.enabled) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)))
+                Column(Modifier.padding(start = 8.dp)) {
+                    BasicText("ROUTINE ${i + 1}", style = monoStyle(pal.onGround.copy(alpha = if (on) 0.9f else 0.5f), 9))
+                    BasicText(hhmm(pi.startMin), style = bodyStyle(pal.onGround.copy(alpha = if (on) 1f else 0.5f), 20))
+                }
+            }
+        }
+    }
+
+    // 2. The routine at a glance: when it runs, with the on / off switch right there.
+    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                nextRun(p)?.let { "NEXT  $it" } ?: if (p.enabled) "NO RUN IN THE NEXT WEEK" else "OFF",
+                style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.weight(1f),
+            )
+            Pill(
+                if (p.enabled) "ON" else "OFF", if (p.enabled) pal.tiles[0] else pal.onGround.copy(alpha = 0.14f), if (p.enabled) pal.ink else pal.onGround, height = 34,
+            ) { edit(sel) { it.copy(enabled = !p.enabled) } }
+        }
+        Row(Modifier.fillMaxWidth().height(92.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             BlockText(hhmm(p.startMin), digit, Modifier.weight(1f).fillMaxHeight())
             BlockText(hhmm(end), digit, Modifier.weight(1f).fillMaxHeight())
         }
-        Spacer(Modifier.height(14.dp))
         // 48 squares, one per half hour. The routine's span is lit.
         Row(Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for (i in 0 until 48) {
@@ -854,51 +891,33 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
             }
         }
     }
-    Row(Modifier.fillMaxWidth().height(108.dp).clip(Big).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (i in 0 until 3) {
-            val pi = planAt(i)
-            val on = i == sel
-            Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(if (on) surfaceColor(0.1f) else Color.Transparent).clickable { sel = i },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                BasicText("ROUTINE ${i + 1}", style = monoStyle(pal.onGround.copy(alpha = if (on) 0.9f else 0.5f), 10))
-                BasicText(hhmm(pi.startMin), style = bodyStyle(pal.onGround.copy(alpha = if (on) 1f else 0.5f), 26), modifier = Modifier.padding(vertical = 6.dp))
-                Box(Modifier.width(42.dp).height(3.dp).clip(CircleShape).background(if (pi.enabled) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)))
-            }
+
+    // 3. When: the days, then the start and end rulers.
+    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg()).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText("WHEN", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.weight(1f))
+            BasicText(
+                (if (days == 127) "DAILY" else "CHOSEN DAYS") + "  /  " + durText(p.durationMin).uppercase(),
+                style = monoStyle(pal.tiles[0], 10, bold = true),
+            )
         }
-    }
-    Column(Modifier.fillMaxWidth().clip(Big).background(surfaceColor(0.05f)).padding(vertical = 6.dp)) {
-        ToggleRow("Enabled", nextRun(p)?.let { "Next: $it" } ?: if (p.enabled) "No run in the next week" else "Off", p.enabled) { v -> edit(sel) { it.copy(enabled = v) } }
-        HairLine()
-        ToggleRow("Strict", "", p.strict) { v -> edit(sel) { it.copy(strict = v) } }
-        HairLine()
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { d, l ->
-                    val on = days and (1 shl d) != 0
-                    Box(
-                        Modifier.size(42.dp).clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable {
-                            val next = days xor (1 shl d)
-                            if (next != 0) edit(sel) { it.copy(days = next, kind = if (next == 127) 1 else 2) }
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) { BasicText(l, style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.6f), 17, medium = true)) }
-                }
-            }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BasicText(if (days == 127) "Daily" else "Chosen days", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 16))
-                    BasicText("·", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 16))
-                    BasicText(durText(p.durationMin), style = bodyStyle(pal.tiles[0], 16))
-                }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { d, l ->
+                val on = days and (1 shl d) != 0
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable {
+                        val next = days xor (1 shl d)
+                        if (next != 0) edit(sel) { it.copy(days = next, kind = if (next == 127) 1 else 2) }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { BasicText(l, style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.6f), 16, medium = true)) }
             }
         }
         HairLine()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BasicText("START  ${hhmm(p.startMin)}", style = monoStyle(pal.onGround, 12, bold = true))
-                HRuler(p.startMin, { v -> edit(sel) { it.copy(startMin = v) } }, Modifier.fillMaxWidth().height(64.dp))
+                HRuler(p.startMin, { v -> edit(sel) { it.copy(startMin = v) } }, Modifier.fillMaxWidth().height(60.dp))
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BasicText("END  ${hhmm(end)}", style = monoStyle(pal.onGround, 12, bold = true))
@@ -907,23 +926,27 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
                         val d = ((v - it.startMin) % 1440 + 1440) % 1440
                         it.copy(durationMin = if (d < 15) 15 else d)
                     }
-                }, Modifier.fillMaxWidth().height(64.dp))
+                }, Modifier.fillMaxWidth().height(60.dp))
             }
         }
-        HairLine()
-        // Which bag of apps this routine leaves open.
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    }
+
+    // 4. What: which bag of apps stays open, and whether there is a way out.
+    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg())) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BasicText("ALLOWED APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 bags.forEach { b ->
                     val on = b.apps.isNotEmpty() && b.apps.toSet() == p.allowed.toSet()
                     Box(
                         Modifier.clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable { edit(sel) { it.copy(allowed = b.apps) } }
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) { BasicText(b.name, style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.7f), 15, medium = on), maxLines = 1) }
                 }
             }
         }
+        HairLine()
+        ToggleRow("Strict", "No way out until it ends", p.strict) { v -> edit(sel) { it.copy(strict = v) } }
     }
 }
 
