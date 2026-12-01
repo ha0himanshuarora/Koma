@@ -600,7 +600,7 @@ internal fun FocusDoneScreen(state: HomeState, done: HomeState.FocusDone) {
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(72.dp).clip(CircleShape).background(pal.onGround).clickable { state.focusDone = null }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(72.dp).clip(CircleShape).background(pal.onGround).clickable { state.dismissFocusDone() }, contentAlignment = Alignment.Center) {
             Glyph("check", pal.ground, 28.dp, 2.6f)
         }
         Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {

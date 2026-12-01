@@ -235,6 +235,7 @@ class HomeState(private val context: Context) {
     /** Set while a strict session waits for the person to confirm the warning. */
     var strictAsk by mutableStateOf<(() -> Unit)?>(null)
     private var endedByHand = false
+    private var focusTabAfterDone = false
     var focusPlans by mutableStateOf<List<FocusPlan>>(emptyList())
         private set
 
@@ -1144,6 +1145,11 @@ class HomeState(private val context: Context) {
             val mins = if (prev.start > 0L) ((prev.until - prev.start) / 60_000L).toInt() else (FocusEngine.runs.lastOrNull()?.minutes ?: 1)
             focusDone = FocusDone(prev.name, mins.coerceAtLeast(1), prev.until)
         }
+        // However it ended, the person lands on the Focus tab of the Clock app, not the home screen. After a full run
+        // that waits until the "done" page is dismissed.
+        if (prev != null && fa == null) {
+            if (focusDone != null) focusTabAfterDone = true else showFocusTab()
+        }
         if (fa == null) endedByHand = false
         app.koma.launcher.data.ClockNotif.focus(context, fa?.name, fa?.start ?: 0L, fa?.until ?: 0L, fa?.strict == true)
     }
@@ -1169,6 +1175,24 @@ class HomeState(private val context: Context) {
     fun startFocus(minutes: Int, allowed: List<String>, strict: Boolean) {
         FocusEngine.startSession(context, minutes, allowed, strict)
         refreshFocus()
+    }
+
+    /** Closes the "done" page and carries on to the Focus tab of the Clock app. */
+    fun dismissFocusDone() {
+        focusDone = null
+        if (focusTabAfterDone) {
+            focusTabAfterDone = false
+            showFocusTab()
+        }
+    }
+
+    /** Shows the Clock app's Focus tab right here in this window, with no new window opening (which would flash the home screen first). */
+    private fun showFocusTab() {
+        clockTab = 4
+        clockPage = null
+        settingsPage = ""
+        pick = null
+        screen = Screen.Clock
     }
 
     fun endFocus() {
