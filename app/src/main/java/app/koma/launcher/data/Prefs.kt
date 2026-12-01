@@ -143,6 +143,10 @@ class Prefs(sp: SharedPreferences) {
     var timerTone by Pref(sp, "timer_tone", "")
     var ringVibrate by Pref(sp, "ring_vibrate", true)
     var defaultSnooze by Pref(sp, "default_snooze", 10)
+    /** Minutes before an alarm that "turn off your upcoming alarm?" shows. 0 is off. */
+    var alarmLead by Pref(sp, "alarm_lead", 30)
+    /** Minutes before a focus routine starts that a heads-up shows. 0 is off. */
+    var routineLead by Pref(sp, "routine_lead", 15)
     /** How many times one alarm may be snoozed before only stop is left. 0 turns snooze off. */
     var snoozeMax by Pref(sp, "snooze_max", 3)
     /** An unanswered alarm snoozes by itself after a minute, and stops once no snoozes are left. */

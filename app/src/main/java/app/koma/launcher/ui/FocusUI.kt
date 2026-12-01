@@ -64,7 +64,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.koma.launcher.data.Ambient
+import app.koma.launcher.data.RoutineAlerts
 import app.koma.launcher.data.Bag
+import app.koma.launcher.data.FocusActive
 import app.koma.launcher.data.Bags
 import app.koma.launcher.data.FocusEngine
 import app.koma.launcher.data.KomaFocusService
@@ -501,25 +503,51 @@ private fun buzz(ctx: android.content.Context) {
     }
 }
 
-/** The quiet, outlined version of the running page: pure black ground, dim blocks, thin outlines. */
+/** The quiet, outlined version of the running page: pure black ground, dim blocks, thin outlines. Sits at the top and fills the screen. */
 @Composable
-private fun DimFocus(left: Long, modifier: Modifier) {
-    val line = Color.White.copy(alpha = 0.22f)
-    val digit = Color.White.copy(alpha = 0.38f)
+private fun DimFocus(active: FocusActive, left: Long, frac: Float, modifier: Modifier) {
+    val line = Color.White.copy(alpha = 0.18f)
+    val digit = Color.White.copy(alpha = 0.34f)
+    val faint = Color.White.copy(alpha = 0.22f)
     val total = left / 1000L
+    val span = (active.until - active.start).coerceAtLeast(0L)
+    val doneMin = if (active.start > 0L) ((span - left) / 60_000L).coerceAtLeast(0L) else 0L
+    // Everything drifts a few dp every minute so no pixel stays lit on an OLED screen.
+    val drift = ((total / 60) % 5).toInt() * 3 - 6
+    val spaced = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)
     Column(
         modifier.background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(190.dp).clip(Big).border(1.5.dp, line, Big)) {
-            BlockText("%02d:%02d".format(total / 3600, (total % 3600) / 60), digit, Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 48.dp), colon = digit.copy(alpha = 0.6f))
-        }
-        Box(Modifier.size(200.dp).clip(Big).border(1.5.dp, line, Big), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BlockText("%02d".format(total % 60), digit, Modifier.width(120.dp).height(84.dp))
-                BasicText("SEC", style = bodyStyle(digit, 16).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)), modifier = Modifier.padding(top = 8.dp))
+        Column(Modifier.offset(x = drift.dp, y = drift.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth().height(200.dp).clip(Big).border(1.5.dp, line, Big)) {
+                BasicText(active.name.uppercase(), style = monoStyle(faint, 10), modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
+                BlockText("%02d:%02d".format(total / 3600, (total % 3600) / 60), digit, Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = 52.dp, bottom = 44.dp), colon = digit.copy(alpha = 0.6f))
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp).height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (i in 0 until 40) Box(Modifier.weight(1f).fillMaxHeight().background(if (i < (frac * 40).toInt()) digit else faint.copy(alpha = 0.12f)))
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(176.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f).fillMaxHeight().clip(Big).border(1.5.dp, line, Big), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        BlockText("%02d".format(total % 60), digit, Modifier.width(96.dp).height(70.dp))
+                        BasicText("SEC", style = bodyStyle(digit, 14).copy(letterSpacing = spaced), modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().clip(Big).border(1.5.dp, line, Big), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    BasicText("ENDS", style = monoStyle(faint, 10))
+                    BasicText(endsAt(active.until), style = bodyStyle(digit, 24, medium = true), maxLines = 1, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                    BasicText(if (active.strict) "STRICT" else "NORMAL", style = monoStyle(digit, 12, bold = true))
+                    BasicText(if (active.strict) "NO EXIT" else "CAN EXIT", style = monoStyle(faint, 10), modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(64.dp).clip(CircleShape).border(1.5.dp, line, CircleShape).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("${(frac * 100).toInt()}% DONE", style = monoStyle(digit, 13, bold = true), modifier = Modifier.weight(1f))
+                BasicText("$doneMin MIN IN", style = monoStyle(faint, 12))
             }
         }
+        Spacer(Modifier.weight(1f))
+        BasicText("TOUCH TO WAKE", style = monoStyle(faint.copy(alpha = 0.12f), 10), modifier = Modifier.padding(bottom = 24.dp))
     }
 }
 
@@ -624,13 +652,10 @@ private fun GuardNotice(state: HomeState) {
     }
     if (on) return
     Row(
-        Modifier.fillMaxWidth().clip(Mid).background(pal.tiles[0]).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(CircleShape).background(pal.tiles[0]).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText("Blocking is off", style = bodyStyle(pal.ink, 15, medium = true))
-            BasicText("Other apps can still open during focus until Koma is switched on in Accessibility.", style = bodyStyle(pal.ink.copy(alpha = 0.75f), 12))
-        }
+        BasicText("Blocking is off", style = bodyStyle(pal.ink, 15, medium = true), modifier = Modifier.weight(1f), maxLines = 1)
         Pill("TURN ON", pal.ink, pal.tiles[0], height = 36) {
             try {
                 state.appCtx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -692,18 +717,9 @@ private fun TimerTab(state: HomeState, bags: List<Bag>, bagIdx: Int, onBag: (Int
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 BasicText("ALLOWED APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.weight(1f))
-                BasicText("${bag?.apps?.size ?: 0} APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
+                BasicText(if (bag == null || bag.apps.isEmpty()) "NO APPS YET" else "${bag.apps.size} APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                bags.forEachIndexed { i, b ->
-                    val on = i == bagIdx
-                    Box(
-                        Modifier.clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable { onBag(i) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        BasicText(b.name, style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.7f), 15, medium = on), maxLines = 1)
-                    }
-                }
-            }
+            BagPicker(bags, { i, _ -> i == bagIdx }) { onBag(it) }
         }
         HairLine()
         ToggleRow("Strict mode", "No way out until the timer ends", strict) { state.prefs.quickStrict = it }
@@ -935,18 +951,43 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
     Column(Modifier.fillMaxWidth().clip(Big).background(cardBg())) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BasicText("ALLOWED APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                bags.forEach { b ->
-                    val on = b.apps.isNotEmpty() && b.apps.toSet() == p.allowed.toSet()
-                    Box(
-                        Modifier.clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable { edit(sel) { it.copy(allowed = b.apps) } }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) { BasicText(b.name, style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.7f), 15, medium = on), maxLines = 1) }
-                }
-            }
+            BagPicker(bags, { _, b -> b.apps.isNotEmpty() && b.apps.toSet() == p.allowed.toSet() }) { i -> edit(sel) { it.copy(allowed = bags[i].apps) } }
         }
         HairLine()
         ToggleRow("Strict", "No way out until it ends", p.strict) { v -> edit(sel) { it.copy(strict = v) } }
+    }
+}
+
+/** The bags as one row of segments, like the routine picker: the chosen one is lit, with how many apps it keeps open. */
+@Composable
+private fun BagPicker(bags: List<Bag>, isOn: (Int, Bag) -> Boolean, onPick: (Int) -> Unit) {
+    val pal = LocalPalette.current
+    val scroll = bags.size > 3
+    Row(
+        Modifier.fillMaxWidth().height(68.dp).clip(Mid).background(deepBg()).padding(4.dp)
+            .then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        bags.forEachIndexed { i, b ->
+            val on = isOn(i, b)
+            Column(
+                (if (scroll) Modifier.width(112.dp) else Modifier.weight(1f)).fillMaxHeight().clip(RoundedCornerShape(22.dp))
+                    .background(if (on) surfaceColor(0.1f) else Color.Transparent).clickable { onPick(i) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                BasicText(
+                    b.name, style = bodyStyle(pal.onGround.copy(alpha = if (on) 1f else 0.5f), 17, medium = on),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)))
+                    BasicText(
+                        if (b.apps.isEmpty()) "NO APPS" else "${b.apps.size} APPS",
+                        style = monoStyle(pal.onGround.copy(alpha = if (on) 0.7f else 0.4f), 10),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1403,11 +1444,13 @@ fun FocusOnScreen(state: HomeState) {
             buzz(ctx)
         }
     }
+    val span = active.until - active.start
+    val frac = if (active.start > 0L && span > 0L) (1f - left.toFloat() / span).coerceIn(0f, 1f) else 0f
     // After a quiet half minute the page turns black and outlined, so an OLED screen sits almost dark. A touch wakes it.
     var lastTouch by remember { mutableStateOf(System.currentTimeMillis()) }
     val dim = now - lastTouch > 30_000L && left > 4000L
     if (dim) {
-        DimFocus(left, Modifier.fillMaxSize().pointerInput(Unit) {
+        DimFocus(active, left, frac, Modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope { while (true) { awaitPointerEvent(); lastTouch = System.currentTimeMillis() } }
         })
         return
@@ -1421,57 +1464,55 @@ fun FocusOnScreen(state: HomeState) {
     val allowedApps = state.apps.filter { it.pkg in active.allowed }
     val canExtend = !active.strict && FocusEngine.isSession(now)
 
+    val dk = androidx.compose.ui.graphics.lerp(pal.ground, Color.Black, 0.6f)
+    val cdk = androidx.compose.ui.graphics.lerp(cardBg(), Color.Black, 0.35f)
+    val ddk = androidx.compose.ui.graphics.lerp(deepBg(), Color.Black, 0.3f)
     Column(
-        Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp)
+        Modifier.fillMaxSize().background(dk).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); lastTouch = System.currentTimeMillis() } } },
     ) {
         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) { BasicText("koma", style = dispStyle(pal.onGround, 32)) }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             GuardNotice(state)
-            Box(Modifier.fillMaxWidth().height(215.dp).clip(Big).background(cardBg())) {
-                BlockText("%02d:%02d".format(h, m), pal.onGround, Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 52.dp))
+            Box(Modifier.fillMaxWidth().weight(1.25f).clip(Big).background(cdk)) {
+                BlockText("%02d:%02d".format(h, m), pal.onGround, Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = 46.dp, bottom = 40.dp))
                 BasicText(active.name.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
-                val span = active.until - active.start
-                val frac = if (active.start > 0L && span > 0L) (1f - left.toFloat() / span).coerceIn(0f, 1f) else 0f
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp).height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (i in 0 until 40) {
                         Box(Modifier.weight(1f).fillMaxHeight().background(if (i < (frac * 40).toInt()) pal.tiles[0] else pal.onGround.copy(alpha = 0.18f)))
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().height(245.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1.45f).fillMaxHeight().clip(Big).background(cardBg()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    BlockText("%02d".format(sec), pal.onGround, Modifier.fillMaxWidth().height(110.dp).padding(horizontal = 40.dp), colon = pal.onGround)
-                    BasicText("SEC", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 20).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)), modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1.45f).fillMaxHeight().clip(Big).background(cdk), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    BlockText("%02d".format(sec), pal.onGround, Modifier.fillMaxWidth().weight(1f).padding(start = 40.dp, end = 40.dp, top = 20.dp), colon = pal.onGround)
+                    BasicText("SEC", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 20).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)), modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
                 }
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(Big).background(cardBg()).then(if (canExtend) Modifier.clickable { state.extendFocus(15); extended++ } else Modifier),
+                    Modifier.weight(1f).fillMaxHeight().clip(Big).background(cdk).then(if (canExtend) Modifier.clickable { state.extendFocus(15); extended++ } else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     BasicText("+15", style = dispStyle(if (canExtend) pal.onGround else pal.onGround.copy(alpha = 0.35f), 46))
-                    BasicText("min", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 20))
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        repeat(4) { i -> Box(Modifier.size(14.dp).background(if (i < extended) pal.tiles[0] else pal.onGround.copy(alpha = 0.18f))) }
-                    }
+                    BasicText("MIN", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 12), modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            Row(Modifier.fillMaxWidth().height(124.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().weight(0.7f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth().weight(1f).clip(CircleShape).background(cardBg()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Row(Modifier.fillMaxWidth().weight(1f).clip(CircleShape).background(cdk), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         BasicText("ENDS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 13))
                         Spacer(Modifier.width(14.dp))
                         BasicText(endsAt(active.until), style = bodyStyle(pal.onGround, 24, medium = true), maxLines = 1)
                     }
-                    Row(Modifier.fillMaxWidth().weight(1f).clip(CircleShape).background(deepBg()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().weight(1f).clip(CircleShape).background(ddk).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) { Glyph("lock", pal.ground, 22.dp, 2.2f) }
                         Spacer(Modifier.width(14.dp))
                         Column {
                             BasicText(if (active.strict) "Strict" else "Normal", style = bodyStyle(pal.onGround.copy(alpha = 0.9f), 20), maxLines = 1)
-                            BasicText(if (active.strict) "No exit" else "Can exit", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
+                            BasicText(if (active.strict) "NO EXIT" else "CAN EXIT", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
                         }
                     }
                 }
-                AmbientCard(Modifier.weight(1f).fillMaxHeight())
+                AmbientCard(Modifier.weight(1f).fillMaxHeight(), cdk)
             }
             if (active.strict) {
                 SlideTrack("STRICT / LOCKED UNTIL ${endsAt(active.until)}", "lock", reverse = true, enabled = false, knobBg = pal.onGround.copy(alpha = 0.4f), knobInk = pal.ground) { }
@@ -1481,7 +1522,7 @@ fun FocusOnScreen(state: HomeState) {
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             // Centred while the apps fit; scrolls once there are too many.
-            Box(Modifier.weight(1f).height(76.dp).clip(CircleShape).background(cardBg()), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).height(76.dp).clip(CircleShape).background(cdk), contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -1504,7 +1545,7 @@ fun FocusOnScreen(state: HomeState) {
 
 /** Background sounds: swipe sideways to choose, tap to play, tap again to stop. */
 @Composable
-private fun AmbientCard(modifier: Modifier) {
+private fun AmbientCard(modifier: Modifier, base: Color) {
     val pal = LocalPalette.current
     var idx by remember { mutableIntStateOf(0) }
     val on = Ambient.playing >= 0
@@ -1513,7 +1554,7 @@ private fun AmbientCard(modifier: Modifier) {
     Column(
         modifier
             .clip(Big)
-            .background(if (on) pal.tiles[0] else cardBg())
+            .background(if (on) pal.tiles[0] else base)
             .pointerInput(Unit) {
                 var total = 0f
                 detectHorizontalDragGestures(
@@ -1533,10 +1574,8 @@ private fun AmbientCard(modifier: Modifier) {
             .clickable { if (Ambient.playing >= 0) Ambient.stop() else Ambient.play(idx) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(4) { Box(Modifier.size(7.dp).background(fg.copy(alpha = if (on) 0.9f else 0.35f))) }
-        }
-        BasicText(Ambient.names[idx], style = bodyStyle(fg.copy(alpha = if (on) 1f else 0.6f), 20, medium = true).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)), modifier = Modifier.padding(vertical = 14.dp))
+        BasicText(if (on) "PLAYING" else "SOUND", style = monoStyle(fg.copy(alpha = if (on) 0.8f else 0.45f), 9))
+        BasicText(Ambient.names[idx], style = bodyStyle(fg.copy(alpha = if (on) 1f else 0.6f), 20, medium = true).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)), modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(count) { i -> Box(Modifier.size(8.dp).background(fg.copy(alpha = if (i == idx) 1f else 0.3f))) }
         }

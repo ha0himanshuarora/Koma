@@ -2,6 +2,7 @@ package app.koma.launcher.ui
 
 import app.koma.launcher.data.AppLimits
 import app.koma.launcher.data.ClockModel
+import app.koma.launcher.data.RoutineAlerts
 import app.koma.launcher.data.TimeFmt
 import app.koma.launcher.data.MusicArg
 import app.koma.launcher.data.ClockArg
@@ -357,6 +358,7 @@ class HomeState(private val context: Context) {
         TimeFmt.init(context, prefs.clockHour)
         FocusEngine.init(context)
         focusPlans = FocusEngine.plans
+        RoutineAlerts.schedule(context)
         icons.usePack(prefs.iconPack)
         applyTheme()
         refreshFocus()
@@ -1171,7 +1173,8 @@ class HomeState(private val context: Context) {
 
     fun endFocus() {
         endedByHand = true
-        FocusEngine.endSession(context)
+        FocusEngine.endNow(context)
+        RoutineAlerts.schedule(context)
         refreshFocus()
     }
 
@@ -1179,6 +1182,7 @@ class HomeState(private val context: Context) {
         FocusEngine.plans = if (FocusEngine.plans.any { it.id == p.id }) FocusEngine.plans.map { if (it.id == p.id) p else it } else FocusEngine.plans + p
         FocusEngine.save(context)
         focusPlans = FocusEngine.plans
+        RoutineAlerts.schedule(context)
         refreshFocus()
     }
 

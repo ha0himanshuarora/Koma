@@ -53,6 +53,13 @@ object ClockStore {
     /** How many times the alarm that is ringing now has been snoozed. */
     fun snoozeCount(ctx: Context, id: String): Int = sp(ctx).getInt("snz_$id", 0)
 
+    /** When the alarm's slot ([code] 0 is the alarm, 1 its snooze) was set to ring: snoozing counts from here, not from the tap. */
+    fun due(ctx: Context, id: String, code: Int): Long = sp(ctx).getLong("due_${id}_$code", 0L)
+
+    fun setDue(ctx: Context, id: String, code: Int, ms: Long) {
+        sp(ctx).edit().putLong("due_${id}_$code", ms).apply()
+    }
+
     fun setSnoozeCount(ctx: Context, id: String, n: Int) {
         sp(ctx).edit().putInt("snz_$id", n).apply()
     }
@@ -336,7 +343,8 @@ class AlarmReceiver : BroadcastReceiver() {
                     RingLog.add(ctx, "that alarm no longer exists")
                     return
                 }
-                ClockNotif.ring(ctx, RingInfo("alarm", id, a.label.ifBlank { "Alarm" }, stamp.first, stamp.second, if (left > 0) snoozeMin else 0, left), goAsync())
+                val due = ClockStore.due(ctx, id, intent.getIntExtra("code", 0))
+                ClockNotif.ring(ctx, RingInfo("alarm", id, a.label.ifBlank { "Alarm" }, stamp.first, stamp.second, if (left > 0) snoozeMin else 0, left, due), goAsync())
                 ctx.getSystemService(NotificationManager::class.java).cancel(ClockNotif.UPCOMING_ID)
                 if (a.days == 0) {
                     ClockStore.saveAlarms(ctx, ClockStore.alarms(ctx).map { if (it.id == id) it.copy(on = false) else it })
@@ -365,6 +373,8 @@ class AlarmReceiver : BroadcastReceiver() {
             Ring.ACTION_TIMER_CANCEL -> TimerCtl.cancelAndClear(ctx)
             Ring.ACTION_TIMER_PAUSE -> TimerCtl.pause(ctx)
             Ring.ACTION_TIMER_RESUME -> TimerCtl.resume(ctx)
+            RoutineAlerts.ACTION_PRE -> RoutineAlerts.fire(ctx)
+            RoutineAlerts.ACTION_SKIP -> RoutineAlerts.skip(ctx, id, intent.getLongExtra("start", 0L))
             ReminderCtl.ACTION_FIRE -> ReminderCtl.fire(ctx)
             ReminderCtl.ACTION_DONE -> ReminderCtl.done(ctx, id)
             ReminderCtl.ACTION_SNOOZE -> ReminderCtl.snooze(ctx, id)
@@ -372,6 +382,7 @@ class AlarmReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, "android.intent.action.MY_PACKAGE_REPLACED" -> {
                 AlarmCtl.scheduleAll(ctx)
                 ClockNotif.refreshUpcoming(ctx)
+                RoutineAlerts.schedule(ctx)
                 ReminderCtl.schedule(ctx)
             }
         }
@@ -386,6 +397,7 @@ object AlarmCtl {
 
     /** Rings at [ms]. Uses the alarm-clock slot, which is exact and needs no special permission. */
     fun at(ctx: Context, id: String, ms: Long, code: Int = 0) {
+        ClockStore.setDue(ctx, id, code, ms)
         RingLog.add(ctx, "alarm set for ${java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}" + if (id == "__test") " (test)" else "")
         try {
             val show = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {

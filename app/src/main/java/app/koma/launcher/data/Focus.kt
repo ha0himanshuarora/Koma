@@ -74,6 +74,8 @@ object FocusEngine {
     @Volatile var sessionStrict = false
     @Volatile var sessionStart = 0L
     @Volatile var runs: List<FocusRun> = emptyList()
+    /** Routine runs ended by hand or skipped: routine id to the start time of that run. */
+    @Volatile var skips: Map<String, Long> = emptyMap()
     @Volatile private var runStart = 0L
     @Volatile private var runUntil = 0L
     @Volatile private var loaded = false
@@ -96,6 +98,7 @@ object FocusEngine {
                         p.optLong("onceAt"), p.optBoolean("enabled", true), p.optBoolean("strict"),
                     )
                 }
+                o.optJSONObject("skips")?.let { so -> skips = so.keys().asSequence().associateWith { so.optLong(it) } }
                 sessionUntil = o.optLong("sessionUntil")
                 sessionStrict = o.optBoolean("sessionStrict")
                 sessionStart = o.optLong("sessionStart")
@@ -125,6 +128,7 @@ object FocusEngine {
         val o = JSONObject().put("plans", a).put("sessionUntil", sessionUntil)
             .put("sessionStrict", sessionStrict).put("sessionAllowed", JSONArray(sessionAllowed))
             .put("sessionStart", sessionStart).put("runStart", runStart).put("runUntil", runUntil)
+            .put("skips", JSONObject().also { so -> skips.forEach { (k, v) -> so.put(k, v) } })
             .put("runs", JSONArray().also { r -> runs.forEach { r.put(JSONArray().put(it.start).put(it.minutes)) } })
         JsonFile(ctx, "focus.json").write(o.toString())
     }
@@ -170,7 +174,7 @@ object FocusEngine {
     /** End time if the plan is running at [now], else null. A recurring plan may have started yesterday. */
     private fun runningUntil(p: FocusPlan, now: Long): Long? {
         val dur = p.durationMin * 60_000L
-        if (p.kind == 0) return if (now >= p.onceAt && now < p.onceAt + dur) p.onceAt + dur else null
+        if (p.kind == 0) return if (now >= p.onceAt && now < p.onceAt + dur && skips[p.id] != p.onceAt) p.onceAt + dur else null
         val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         for (back in 0..1) {
@@ -178,7 +182,7 @@ object FocusEngine {
             val bit = 1 shl (day.dayOfWeek.value - 1)
             if (p.kind == 2 && (p.days and bit) == 0) continue
             val start = day.atTime(p.startMin / 60, p.startMin % 60).atZone(zone).toInstant().toEpochMilli()
-            if (now >= start && now < start + dur) return start + dur
+            if (now >= start && now < start + dur && skips[p.id] != start) return start + dur
         }
         return null
     }
@@ -237,6 +241,26 @@ object FocusEngine {
         sessionAllowed = allowed
         sessionStrict = strict
         save(ctx)
+    }
+
+    /** True if this start of the routine was skipped or ended by hand. */
+    fun isSkipped(p: FocusPlan, start: Long) = skips[p.id] == start
+
+    /** The routine will not run at [start] (or stops running if it already has). */
+    fun skip(ctx: Context, p: FocusPlan, start: Long) {
+        skips = skips + (p.id to start)
+        save(ctx)
+    }
+
+    /** Ends whatever focus is running: a quick session and any routine that is on right now. */
+    fun endNow(ctx: Context) {
+        val now = System.currentTimeMillis()
+        for (p in plans) {
+            if (!p.enabled) continue
+            val until = runningUntil(p, now) ?: continue
+            skips = skips + (p.id to (until - p.durationMin * 60_000L))
+        }
+        endSession(ctx)
     }
 
     fun endSession(ctx: Context) {

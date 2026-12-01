@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -61,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.koma.launcher.data.Alarm
 import app.koma.launcher.data.ClockMath
@@ -127,10 +130,18 @@ private fun blockWidth(text: String, block: Float): androidx.compose.ui.unit.Dp 
     return (cells * block).dp
 }
 
+/** Cuts the extra space the fonts leave above and below a line, so text sits exactly where the padding says and centres properly. */
+private fun androidx.compose.ui.text.TextStyle.tight(lineHeight: Int): androidx.compose.ui.text.TextStyle = copy(
+    lineHeight = lineHeight.sp,
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    ),
+)
+
 @Composable
 private fun Label(text: String, modifier: Modifier = Modifier, bold: Boolean = false) {
     val pal = LocalPalette.current
-    BasicText(text, style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = bold), modifier = modifier, maxLines = 1)
+    BasicText(text, style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = bold).tight(12), modifier = modifier, maxLines = 1)
 }
 
 /** A row of small squares. [lit] says which are on. */
@@ -216,8 +227,8 @@ fun ClockApp(state: HomeState) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { if (state.clockTab == 0 && groupOpen != null) groupOpen = null else state.exitApp() }, contentAlignment = Alignment.Center) {
                         Glyph("back", pal.onGround, 22.dp, 2.4f)
                     }
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        BasicText(if (state.clockTab == 0 && openName != null) openName else "Clock", style = dispStyle(pal.onGround, 30), maxLines = 1)
+                    Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        BasicText(if (state.clockTab == 0 && openName != null) openName else "Clock", style = dispStyle(pal.onGround, 30).tight(32), maxLines = 1)
                         Label(sub)
                     }
                     Box(Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { state.clockPage = "settings" }, contentAlignment = Alignment.Center) {
@@ -372,7 +383,7 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
                     onClick = { if (selecting) sel = if (picked) sel - a.id else sel + a.id else onEdit(a) },
                     onLongClick = { sel = if (picked) sel - a.id else sel + a.id },
                 )
-                .padding(start = if (selecting) 16.dp else 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = if (selecting) 16.dp else 20.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selecting) {
@@ -382,10 +393,14 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
                     contentAlignment = Alignment.Center,
                 ) { if (picked) Glyph("check", pal.ink, 14.dp, 3f) }
             }
-            Column(Modifier.weight(1f).alpha(if (a.on || selecting) 1f else 0.4f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f).alpha(if (a.on || selecting) 1f else 0.4f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BlockText(t, pal.onGround, Modifier.width(blockWidth(t, 6.4f)).height(28.dp))
-                    if (s.isNotEmpty()) BasicText(s, style = monoStyle(pal.onGround, 12, bold = true))
+                    // A leading 1 is drawn in the middle of its cell, which pushes the time in from the left edge. Pull it back.
+                    val lead = if (t.startsWith("1")) 6.4.dp else 0.dp
+                    Box(Modifier.width(blockWidth(t, 6.4f) - lead).height(28.dp)) {
+                        BlockText(t, pal.onGround, Modifier.requiredSize(blockWidth(t, 6.4f), 28.dp).offset(x = -lead))
+                    }
+                    if (s.isNotEmpty()) BasicText(s, style = monoStyle(pal.onGround, 12, bold = true).tight(14))
                     Spacer(Modifier.weight(1f))
                     if (inText != null) Label(inText, Modifier.padding(end = 4.dp))
                 }
@@ -477,10 +492,13 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
                         BlockText(t, pal.onGround, Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 50.dp, bottom = 30.dp))
                         Label("NEXT ALARM" + if (s.isNotEmpty()) "  $s" else "", Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
                         Label("IN ${ClockMath.until(now, up.second).uppercase()}", Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
+                        val more = listOfNotNull(daysText(up.first.days), up.first.label.trim().takeIf { it.isNotEmpty() }?.uppercase()).joinToString("  /  ")
+                        if (more.isNotEmpty()) Label(more, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 12.dp))
                     } else {
                         BlockText("00:00", pal.onGround.copy(alpha = 0.22f), Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 50.dp, bottom = 30.dp))
                         Label("NEXT ALARM", Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
-                        Label("NONE ON", Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
+                        Label(if (clock.alarms.isEmpty()) "NO ALARMS YET" else "ALL OFF", Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
+                        Label(if (clock.alarms.isEmpty()) "TAP + TO ADD ONE" else "SWITCH ONE ON BELOW", Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 12.dp))
                     }
                 }
             }
@@ -1344,13 +1362,11 @@ internal fun ClockSettingsPage(state: HomeState, onBack: () -> Unit) {
             ListRow("Timer ringtone", RingPrefs.name(ctx, prefs.timerTone), "hourglass", pal.tiles[1 % pal.tiles.size], onClick = { pick(true) })
             SwitchRow("Vibrate", "", prefs.ringVibrate) { prefs.ringVibrate = it }
         }
-        Group("RING SCREEN", "How an alarm or timer looks when it goes off.") {
+        Group("WHEN IT RINGS", "How an alarm or timer looks and acts when it goes off, and when nobody answers.") {
             Dropdown(
                 listOf("classic" to "CLASSIC", "quiet" to "QUIET", "tiles" to "TILES", "split" to "SPLIT", "orbit" to "ORBIT"),
-                prefs.ringStyle, "Style",
+                prefs.ringStyle, "Ring screen",
             ) { prefs.ringStyle = it }
-        }
-        Group("SNOOZE", "Snoozing is set here, for every alarm.") {
             SwitchRow("Auto snooze", "Snooze by itself after a minute, then stop when none are left.", prefs.autoSnooze) { prefs.autoSnooze = it }
             Dropdown(
                 listOf("5" to "5 minutes", "10" to "10 minutes", "15" to "15 minutes", "20" to "20 minutes", "30" to "30 minutes"),
@@ -1360,9 +1376,18 @@ internal fun ClockSettingsPage(state: HomeState, onBack: () -> Unit) {
                 listOf("0" to "No snooze", "1" to "1 time", "2" to "2 times", "3" to "3 times", "5" to "5 times", "10" to "10 times"),
                 prefs.snoozeMax.toString(), "Most snoozes per alarm",
             ) { prefs.snoozeMax = it.toInt() }
+            SwitchRow("Timer turns off by itself", "Close a finished timer after a minute.", prefs.autoStopTimer) { prefs.autoStopTimer = it }
         }
-        Group("TIMER") {
-            SwitchRow("Auto turn off", "Close the timer by itself after a minute.", prefs.autoStopTimer) { prefs.autoStopTimer = it }
+        Group("HEADS-UP", "A notice before an alarm or a focus routine starts.") {
+            Dropdown(
+                listOf("0" to "Off", "5" to "5 minutes", "10" to "10 minutes", "15" to "15 minutes", "30" to "30 minutes", "60" to "1 hour", "120" to "2 hours", "180" to "3 hours"),
+                prefs.alarmLead.toString(), "Before an alarm",
+            ) { prefs.alarmLead = it.toInt(); app.koma.launcher.data.ClockNotif.refreshUpcoming(ctx) }
+            Dropdown(
+                listOf("0" to "Off", "5" to "5 minutes", "10" to "10 minutes", "15" to "15 minutes", "30" to "30 minutes", "60" to "1 hour"),
+                prefs.routineLead.toString(), "Before a focus routine",
+            ) { prefs.routineLead = it.toInt(); app.koma.launcher.data.RoutineAlerts.schedule(ctx) }
+            ListRow("Send a test notice", "Shows what the routine heads-up looks like.", "alarm", pal.tiles[2 % pal.tiles.size], onClick = { app.koma.launcher.data.RoutineAlerts.test(ctx) })
         }
         if (android.os.Build.VERSION.SDK_INT >= 34 && !ctx.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()) {
             Group("LOCK SCREEN", "Lets an alarm light up the screen and open over the lock screen.") {
