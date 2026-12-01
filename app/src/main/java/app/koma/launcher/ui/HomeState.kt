@@ -59,6 +59,28 @@ class PendingWidget(val id: Int, val info: AppWidgetProviderInfo, val stage: Str
 
 /** Everything the home screen shows, plus the changes the user can make. Saved after every change. */
 class HomeState(private val context: Context) {
+    companion object {
+        /** Every window of Koma has its own state. Starting or ending focus in one must show in the others straight away. */
+        private val windows = ArrayList<java.lang.ref.WeakReference<HomeState>>()
+    }
+
+    init {
+        synchronized(windows) { windows.add(java.lang.ref.WeakReference(this)) }
+    }
+
+    /** Takes over what the focus engine says, with nothing else happening. Used by the other windows. */
+    private fun syncFocus() {
+        focusActive = FocusEngine.active()
+    }
+
+    private fun syncOtherWindows() {
+        val others = synchronized(windows) {
+            windows.removeAll { it.get() == null }
+            windows.mapNotNull { it.get() }.filter { it !== this }
+        }
+        others.forEach { it.syncFocus() }
+    }
+
     private val sp = context.getSharedPreferences("koma", Context.MODE_PRIVATE)
 
     /** The first-run tutorial. Decided here, before anything else saves, so a fresh install is told apart from an update. */
@@ -1175,6 +1197,8 @@ class HomeState(private val context: Context) {
     fun startFocus(minutes: Int, allowed: List<String>, strict: Boolean) {
         FocusEngine.startSession(context, minutes, allowed, strict)
         refreshFocus()
+        // The window underneath (the home screen, when this one is a Koma app) already shows the focus page, so closing this one reveals it, not the wallpaper.
+        syncOtherWindows()
     }
 
     /** Closes the "done" page and carries on to the Focus tab of the Clock app. */
@@ -1200,6 +1224,7 @@ class HomeState(private val context: Context) {
         FocusEngine.endNow(context)
         RoutineAlerts.schedule(context)
         refreshFocus()
+        syncOtherWindows()
     }
 
     fun savePlan(p: FocusPlan) {

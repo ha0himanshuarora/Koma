@@ -237,7 +237,7 @@ fun ClockApp(state: HomeState) {
                     if (state.clockTab == 0 || state.clockTab == 1) {
                         Box(
                             Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape).background(pal.tiles[0]).clickable {
-                                if (state.clockTab == 0) editing = Alarm(clock.newId(), 7, 0, 0, group = groupOpen?.takeIf { it.isNotEmpty() } ?: "", snooze = state.prefs.defaultSnooze) else pickZone = { id -> clock.addZone(id) }
+                                if (state.clockTab == 0) editing = Alarm(clock.newId(), java.time.LocalTime.now().hour, java.time.LocalTime.now().minute, 0, group = groupOpen?.takeIf { it.isNotEmpty() } ?: "", snooze = state.prefs.defaultSnooze) else pickZone = { id -> clock.addZone(id) }
                             },
                             contentAlignment = Alignment.Center,
                         ) { Glyph("plus", pal.ink, 22.dp, 2.6f) }

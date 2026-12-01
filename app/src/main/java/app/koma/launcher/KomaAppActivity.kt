@@ -63,8 +63,16 @@ class KomaAppActivity : ComponentActivity() {
         }
     }
 
+    // The phone switched between light and dark. The manifest keeps the window open for this, so it has to follow by itself.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        state.systemChanged(newConfig.uiMode)
+    }
+
     override fun onStart() {
         super.onStart()
+        // It may have changed while this window was in the background.
+        state.systemChanged(resources.configuration.uiMode)
         Visibility.enter()
         if (started) state.reloadData()
         started = true

@@ -89,6 +89,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -267,15 +268,16 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
     ) {
         // Full-screen apps and settings are opaque all the way up, including the strip beside a camera cutout, which
         // the cutout padding below would otherwise leave showing the wallpaper through a see-through ground.
-        val solidScreen = when (state.screen) {
+        val locked = state.focusActive != null
+        val done = state.focusDone != null
+        val solidScreen = locked || done || when (state.screen) {
             Screen.Settings, Screen.Notes, Screen.Tasks, Screen.Focus, Screen.Clock, Screen.Calc, Screen.Apps, Screen.Weather, Screen.ScreenTime -> true
             else -> false
         }
         Box(
-            Modifier.fillMaxSize().background(groundColor).then(if (solidScreen) Modifier.background(pal.ground) else Modifier)
-                .edgeScrub(state).displayCutoutPadding(),
+            Modifier.fillMaxSize().background(groundColor).then(if (solidScreen) Modifier.background(if (done) Color.Black else if (locked) focusGround(pal) else pal.ground) else Modifier)
+                .edgeScrub(state).then(if (locked || done) Modifier else Modifier.displayCutoutPadding()),
         ) {
-            val locked = state.focusActive != null
             if (locked) {
                 FocusOnScreen(state)
             } else {

@@ -447,12 +447,18 @@ fun FocusScreen(state: HomeState, embedded: Boolean = false) {
         BagEdit(
             state, bag, isNew = isNew, canDelete = !isNew && bags.size > 1,
             onSave = { b ->
+                // Routines hold a copy of a bag's apps: keep them in step when the bag's apps change.
+                bags.firstOrNull { it.id == b.id }?.let { old ->
+                    state.focusPlans.filter { it.allowed.isNotEmpty() && it.allowed.toSet() == old.apps.toSet() }.forEach { state.savePlan(it.copy(allowed = b.apps)) }
+                }
                 val list = if (isNew) bags + b else bags.map { if (it.id == b.id) b else it }
                 saveBags(list)
                 if (isNew) pickBag(list.size - 1)
                 editingBag = null
             },
             onDelete = {
+                // A routine that used this bag is left with no bag.
+                state.focusPlans.filter { it.allowed.isNotEmpty() && it.allowed.toSet() == bag.apps.toSet() }.forEach { state.savePlan(it.copy(allowed = emptyList())) }
                 val list = bags.filterNot { it.id == bag.id }
                 if (list.isNotEmpty()) {
                     saveBags(list)
@@ -487,7 +493,10 @@ fun FocusScreen(state: HomeState, embedded: Boolean = false) {
         }
         if (tab == 0) {
             SlideTrack("SLIDE TO START", "play", reverse = false, knobBg = pal.onGround, knobInk = pal.ground) {
-                state.startFocusAsk(minutes, bags.getOrNull(idx)?.apps ?: emptyList(), state.prefs.quickStrict) { state.goHome() }
+                state.startFocusAsk(minutes, bags.getOrNull(idx)?.apps ?: emptyList(), state.prefs.quickStrict) {
+                    // A Koma app window already shows the focus page now; closing it only reveals the home screen before it has drawn.
+                    if (state.standaloneExit == null) state.goHome()
+                }
             }
         }
         if (!embedded) NavPill(state, tab) { tab = it }
@@ -854,8 +863,13 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
     fun edit(i: Int, f: (FocusPlan) -> FocusPlan) {
         for (k in plans.size until i) state.savePlan(blanks[k])
         val base = state.focusPlans.getOrNull(i)
-        val start = base ?: blanks[i].copy(allowed = bags.firstOrNull()?.apps ?: emptyList())
+        val start = base ?: blanks[i]
         state.savePlan(f(start))
+    }
+    // A routine whose bag no longer exists has no bag: it must not keep the old apps.
+    LaunchedEffect(plans, bags) {
+        plans.filter { it.allowed.isNotEmpty() && bags.none { b -> b.apps.toSet() == it.allowed.toSet() } }
+            .forEach { state.savePlan(it.copy(allowed = emptyList())) }
     }
     val p = planAt(sel)
     val days = if (p.kind == 2) p.days else 127
@@ -951,7 +965,10 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
     Column(Modifier.fillMaxWidth().clip(Big).background(cardBg())) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BasicText("ALLOWED APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
-            BagPicker(bags, { _, b -> b.apps.isNotEmpty() && b.apps.toSet() == p.allowed.toSet() }) { i -> edit(sel) { it.copy(allowed = bags[i].apps) } }
+            BagPicker(bags, { _, b -> b.apps.isNotEmpty() && b.apps.toSet() == p.allowed.toSet() }) { i ->
+                val chosen = bags[i].apps.isNotEmpty() && bags[i].apps.toSet() == p.allowed.toSet()
+                edit(sel) { it.copy(allowed = if (chosen) emptyList() else bags[i].apps) }
+            }
         }
         HairLine()
         ToggleRow("Strict", "No way out until it ends", p.strict) { v -> edit(sel) { it.copy(strict = v) } }
@@ -1419,6 +1436,9 @@ private fun StatsTab(state: HomeState) {
 
 // ---- while focus is on -------------------------------------------------------------------------
 
+/** The ground of the running Focus page: the theme's, a good deal darker in dark mode. The whole window uses it, camera strip included. */
+internal fun focusGround(pal: Palette): Color = if (pal.isDark) androidx.compose.ui.graphics.lerp(pal.ground, Color.Black, 0.6f) else pal.ground
+
 /** Shown instead of the home screen while a focus session is running. */
 @Composable
 fun FocusOnScreen(state: HomeState) {
@@ -1464,9 +1484,10 @@ fun FocusOnScreen(state: HomeState) {
     val allowedApps = state.apps.filter { it.pkg in active.allowed }
     val canExtend = !active.strict && FocusEngine.isSession(now)
 
-    val dk = androidx.compose.ui.graphics.lerp(pal.ground, Color.Black, 0.6f)
-    val cdk = androidx.compose.ui.graphics.lerp(cardBg(), Color.Black, 0.35f)
-    val ddk = androidx.compose.ui.graphics.lerp(deepBg(), Color.Black, 0.3f)
+    // Darker than usual in dark mode; in light mode the theme's own colours.
+    val dk = focusGround(pal)
+    val cdk = if (pal.isDark) androidx.compose.ui.graphics.lerp(cardBg(), Color.Black, 0.35f) else cardBg()
+    val ddk = if (pal.isDark) androidx.compose.ui.graphics.lerp(deepBg(), Color.Black, 0.3f) else deepBg()
     Column(
         Modifier.fillMaxSize().background(dk).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); lastTouch = System.currentTimeMillis() } } },

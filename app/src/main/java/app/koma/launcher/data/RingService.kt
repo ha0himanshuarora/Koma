@@ -588,6 +588,11 @@ object ClockNotif {
         if (screenWatcher != null) return
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) {
+                if (i?.action == Intent.ACTION_SCREEN_OFF) {
+                    // Posting a notification as the screen goes dark can light it up again, so stop every pending post now.
+                    ticks.values.forEach { handler.removeCallbacks(it) }
+                    return
+                }
                 ticks.values.toList().forEach { t ->
                     handler.removeCallbacks(t)
                     handler.post(t)
@@ -596,7 +601,7 @@ object ClockNotif {
         }
         try {
             androidx.core.content.ContextCompat.registerReceiver(
-                ctx.applicationContext, r, android.content.IntentFilter(Intent.ACTION_SCREEN_ON),
+                ctx.applicationContext, r, android.content.IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) },
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
             )
             screenWatcher = r
@@ -665,9 +670,11 @@ object ClockNotif {
                 Notification.Builder::class.java.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(b, true)
             } catch (x: Exception) {
             }
-            return b.setColor(color).addExtras(e)
+            // Samsung takes the capsule colour from the extra above. A notification colour would also tint the app name, which
+            // then goes dark on a dark shade, so it is only set where the system needs it for the status bar chip.
+            return (if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) b else b.setColor(color)).addExtras(e)
         }
-        return b.setColor(color).addExtras(e)
+        return b.addExtras(e)
     }
 
     /** The colour darkened until white text on it reads clearly: the status bar capsule and the app name use it. */
@@ -740,7 +747,15 @@ object ClockNotif {
     private fun postTimer(ctx: Context, end: Long) {
         try {
             channel(ctx)
-            val n = live(clockStyle(ctx, base(ctx, "Timer", "Rings at ${fmt(ctx, end)}"), end, true, "Timer / rings at ${fmt(ctx, end)}"), leftText(end - System.currentTimeMillis()), "Timer, rings at ${fmt(ctx, end)}", chipText(end - System.currentTimeMillis()), accent = 1)
+            // Same look as the focus notification: a title, "time left, rings at", a live countdown and a progress bar.
+            val now = System.currentTimeMillis()
+            val left = end - now
+            val len = TimerCtl.length(ctx)
+            val pct = if (len > 0L) (((len - left) * 100L) / len).toInt().coerceIn(0, 100) else 0
+            val title = "Timer"
+            val text = leftText(left) + ", rings at ${fmt(ctx, end)}"
+            val tb = base(ctx, title, text).setShowWhen(true).setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
+            val n = live(withProgress(tb, pct), title, text, chipText(left), accent = 1)
                 .setOngoing(true)
                 .addAction(Notification.Action.Builder(null, "+1 min", act(ctx, Ring.ACTION_TIMER_ADD, 7110)).build())
                 .addAction(Notification.Action.Builder(null, "Cancel", act(ctx, Ring.ACTION_TIMER_CANCEL, 7111)).build())
@@ -846,10 +861,14 @@ object ClockNotif {
         try {
             channel(ctx)
             fun post() {
-                val n = live(
-                    clockStyle(ctx, base(ctx, info.title.ifBlank { "Alarm" }, "Snoozed. Rings again at ${fmt(ctx, at)}"), at, true, "${info.title.ifBlank { "Alarm" }} / snoozed until ${fmt(ctx, at)}"),
-                    "Snoozed: " + info.title.ifBlank { "Alarm" }, "Rings again at ${fmt(ctx, at)}, in ${leftText(at - System.currentTimeMillis()).removeSuffix(" left")}", chipText(at - System.currentTimeMillis()), accent = 0,
-                ).setOngoing(true)
+                val left = at - System.currentTimeMillis()
+                val len = info.snooze * 60_000L
+                val pct = if (len > 0L) (((len - left) * 100L) / len).toInt().coerceIn(0, 100) else 0
+                val title = "Snoozed: " + info.title.ifBlank { "Alarm" }
+                val text = leftText(left) + ", rings again at ${fmt(ctx, at)}"
+                val sb = base(ctx, title, text).setShowWhen(true).setWhen(at).setUsesChronometer(true).setChronometerCountDown(true)
+                val n = live(withProgress(sb, pct), title, text, chipText(left), accent = 0)
+                    .setOngoing(true)
                     .addAction(Notification.Action.Builder(null, "Cancel alarm", act(ctx, Ring.ACTION_UNSNOOZE, snoozeId(info.id), info.id)).build())
                     .build()
                 nm(ctx).notify(snoozeId(info.id), n)
@@ -947,12 +966,16 @@ object ClockNotif {
             val (a, at) = nextAlarm(ctx) ?: return
             if (leadMs(ctx) <= 0L || at - System.currentTimeMillis() > leadMs(ctx)) return
             channel(ctx)
-            val sub = fmt(ctx, at) + (if (a.label.isBlank()) "" else " / " + a.label)
             fun post() {
-                val b = base(ctx, "Turn off your upcoming alarm?", sub)
-                if (Build.VERSION.SDK_INT >= 36) b.setOngoing(true).setShowWhen(true).setWhen(at).setUsesChronometer(true).setChronometerCountDown(true)
-                else b.setShowWhen(true).setWhen(System.currentTimeMillis())
-                val n = live(b, a.label.ifBlank { "Alarm" }, "Rings at ${fmt(ctx, at)}, in ${leftText(at - System.currentTimeMillis()).removeSuffix(" left")}", chipText(at - System.currentTimeMillis()), accent = 0)
+                // Same look as the focus notification: a title, "time left, rings at", a live countdown and a progress bar.
+                val left = at - System.currentTimeMillis()
+                val lead = leadMs(ctx)
+                val pct = if (lead > 0L) (((lead - left) * 100L) / lead).toInt().coerceIn(0, 100) else 0
+                val title = if (a.label.isBlank()) "Alarm" else "Alarm: ${a.label}"
+                val text = leftText(left) + ", rings at ${fmt(ctx, at)}"
+                val b = base(ctx, title, text).setShowWhen(true).setWhen(at).setUsesChronometer(true).setChronometerCountDown(true)
+                if (Build.VERSION.SDK_INT >= 36) b.setOngoing(true)
+                val n = live(withProgress(b, pct), title, text, chipText(left), accent = 0)
                     .addAction(Notification.Action.Builder(null, "Turn off", act(ctx, Ring.ACTION_SKIP, 7210, a.id)).build())
                     .build()
                 nm(ctx).notify(UPCOMING_ID, n)
