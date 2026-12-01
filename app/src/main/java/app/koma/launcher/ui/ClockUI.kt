@@ -393,18 +393,21 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
                     contentAlignment = Alignment.Center,
                 ) { if (picked) Glyph("check", pal.ink, 14.dp, 3f) }
             }
-            Column(Modifier.weight(1f).alpha(if (a.on || selecting) 1f else 0.4f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).alpha(if (a.on || selecting) 1f else 0.4f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // The time and its AM / PM sit on one line, level at the bottom.
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     // A leading 1 is drawn in the middle of its cell, which pushes the time in from the left edge. Pull it back.
                     val lead = if (t.startsWith("1")) 6.4.dp else 0.dp
                     Box(Modifier.width(blockWidth(t, 6.4f) - lead).height(28.dp)) {
                         BlockText(t, pal.onGround, Modifier.requiredSize(blockWidth(t, 6.4f), 28.dp).offset(x = -lead))
                     }
-                    if (s.isNotEmpty()) BasicText(s, style = monoStyle(pal.onGround, 12, bold = true).tight(14))
-                    Spacer(Modifier.weight(1f))
-                    if (inText != null) Label(inText, Modifier.padding(end = 4.dp))
+                    if (s.isNotEmpty()) BasicText(s, style = monoStyle(pal.onGround, 12, bold = true).tight(14), modifier = Modifier.padding(bottom = 1.dp))
                 }
-                Label(line, bold = false)
+                // Under it: the days and label, then how long until it rings. The switch on the right is centred on the whole card.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Label(line, bold = false)
+                    if (inText != null) BasicText(inText, style = monoStyle(pal.tiles[0], 10, bold = true).tight(12), maxLines = 1)
+                }
             }
             if (!selecting) KToggle(a.on) { on -> clock.setOn(a.id, on); if (on) needNotifications(state, ctx) }
         }
