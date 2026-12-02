@@ -206,7 +206,7 @@ fun ClockApp(state: HomeState) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides (if (chrome) headerInset else 0.dp), LocalFooterInset provides (if (chrome && !land) footerInset else 0.dp)) {
                     // The alarm and world lists run behind the buttons themselves; the other tabs start below them.
-                    Box(Modifier.fillMaxSize().padding(top = if (chrome && state.clockTab > 1) headerInset else 0.dp, bottom = if (chrome && !land && state.clockTab > 1) footerInset else 0.dp)) {
+                    Box(Modifier.fillMaxSize().padding(top = if (chrome && state.clockTab in 2..3) headerInset else 0.dp, bottom = if (chrome && !land && state.clockTab in 2..3) footerInset else 0.dp)) {
                         when (state.clockTab) {
                             0 -> AlarmsPage(state, now, groupOpen, { groupOpen = it }) { editing = it }
                             1 -> WorldPage(state, { pickZone = { id -> clock.addZone(id) } }, { converter = true })

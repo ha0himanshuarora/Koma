@@ -472,12 +472,46 @@ fun FocusScreen(state: HomeState, embedded: Boolean = false) {
     }
 
     val idx = bagIdx.coerceIn(0, (bags.size - 1).coerceAtLeast(0))
+    if (embedded) {
+        // Inside the Clock app: the sub-tabs scroll with the page, and the slide-to-start floats just above the Clock pill.
+        val footer = LocalFooterInset.current
+        val slideSpace = if (tab == 0) 84.dp else 0.dp
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = footer + slideSpace),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HeaderSpace()
+                SubTabs(tab) { tab = it }
+                if (tab == 0 || tab == 1) GuardNotice(state)
+                when (tab) {
+                    0 -> TimerTab(state, bags, idx, { pickBag(it) }, minutes) { setMin(it) }
+                    1 -> BagsTab(
+                        state, bags, idx, { pickBag(it) }, { editingBag = it },
+                        { editingBag = Bag(UUID.randomUUID().toString(), "New bag", emptyList()) },
+                    )
+                    2 -> RoutinesTab(state, bags)
+                    else -> StatsTab(state)
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+            EdgeFades(0.dp, footer + slideSpace)
+            if (tab == 0) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = footer + 8.dp)) {
+                    SlideTrack("SLIDE TO START", "play", reverse = false, knobBg = pal.onGround, knobInk = pal.ground) {
+                        state.startFocusAsk(minutes, bags.getOrNull(idx)?.apps ?: emptyList(), state.prefs.quickStrict) {
+                            if (state.standaloneExit == null) state.goHome()
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(
-        if (embedded) Modifier.fillMaxSize()
-        else Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp),
+        Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp),
     ) {
-        if (embedded) SubTabs(tab) { tab = it } else Header(state)
-        Spacer(Modifier.height(if (embedded) 10.dp else 0.dp))
+        Header(state)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tab == 0 || tab == 1) GuardNotice(state)
             when (tab) {
@@ -499,7 +533,7 @@ fun FocusScreen(state: HomeState, embedded: Boolean = false) {
                 }
             }
         }
-        if (!embedded) NavPill(state, tab) { tab = it }
+        NavPill(state, tab) { tab = it }
     }
 }
 
