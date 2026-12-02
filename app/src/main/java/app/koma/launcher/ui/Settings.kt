@@ -834,11 +834,13 @@ private fun AppsPage(state: HomeState) {
             nav = {
                 PillNav(listOf("all" to "DRAWER", "palette" to "ICONS", "widget" to "FOLDERS", "search" to "HIDDEN"), tab) { tab = it }
             },
+            floating = true,
         ) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFooterInset.current),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                HeaderSpace()
                 val folderCount = state.folders.size
                 PageHero(
                     "YOUR APPS", "${state.apps.size} apps",

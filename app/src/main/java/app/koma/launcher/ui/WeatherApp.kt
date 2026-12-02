@@ -175,8 +175,9 @@ fun WeatherApp(state: HomeState) {
     var tab by remember { mutableIntStateOf(0) }
     androidx.activity.compose.BackHandler(enabled = settings) { settings = false }
     if (settings) {
-        AppPage(title = "Weather", sub = "SETTINGS", onBack = { settings = false }) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AppPage(title = "Weather", sub = "SETTINGS", onBack = { settings = false }, floating = true) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HeaderSpace()
                 WeatherSettingsBody(state)
                 Spacer(Modifier.height(24.dp))
             }
@@ -194,8 +195,10 @@ fun WeatherApp(state: HomeState) {
             CircleBtn("settings") { settings = true }
             CircleBtn("plus", accent = true) { adding = true }
         },
+        floating = true,
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeaderSpace()
             val f = fc
             if (tab == 3) {
                 Group("PLACES") {
@@ -326,6 +329,23 @@ private fun Forecasted(state: HomeState, f: Forecast, tab: Int) {
                     Box(Modifier.clip(RoundedCornerShape(50)).background(chip).padding(horizontal = 12.dp, vertical = 7.dp)) {
                         BasicText(t, style = monoStyle(ink, 11, bold = true), maxLines = 1)
                     }
+                }
+            }
+            // Today's range with where the temperature is now.
+            today?.let { t ->
+                val span = (t.hi - t.lo).coerceAtLeast(1).toFloat()
+                val at = ((f.temp - t.lo) / span).coerceIn(0f, 1f)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BasicText("${t.lo}°", style = monoStyle(ink.copy(alpha = 0.7f), 11, bold = true))
+                    Box(Modifier.weight(1f).height(10.dp)) {
+                        Box(Modifier.fillMaxWidth().height(6.dp).align(Alignment.Center).clip(CircleShape).background(ink.copy(alpha = 0.18f)))
+                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.weight(at.coerceAtLeast(0.001f)))
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(ink))
+                            Spacer(Modifier.weight((1f - at).coerceAtLeast(0.001f)))
+                        }
+                    }
+                    BasicText("${t.hi}°", style = monoStyle(ink.copy(alpha = 0.7f), 11, bold = true))
                 }
             }
             BasicText(outlook, style = bodyStyle(ink.copy(alpha = 0.85f), 14, medium = true))

@@ -64,6 +64,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.core.content.ContextCompat
 import app.koma.launcher.data.Alarm
 import app.koma.launcher.data.ClockMath
@@ -192,21 +194,29 @@ fun ClockApp(state: HomeState) {
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp)) {
         if (land && chrome) {
-            Column(
-                Modifier.padding(vertical = 8.dp).width(64.dp).fillMaxHeight().clip(RoundedCornerShape(32.dp)).background(surfaceColor(0.1f)).padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                tabNames.forEachIndexed { i, _ ->
-                    val on = i == state.clockTab
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(if (on) pal.tiles[0] else Color.Transparent).clickable { state.clockTab = i },
-                        contentAlignment = Alignment.Center,
-                    ) { Glyph(tabGlyphs[i], if (on) pal.ink else pal.onGround.copy(alpha = 0.55f), 22.dp, 1.8f) }
-                }
-            }
+            PillNav(tabGlyphs.zip(tabNames), state.clockTab) { state.clockTab = it }
             Spacer(Modifier.width(12.dp))
         }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+        val headerHc = rememberHeaderCollapse()
+        val headerDensity = androidx.compose.ui.platform.LocalDensity.current
+        var headerInset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(68.dp) }
+        var footerInset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(84.dp) }
+        androidx.compose.runtime.LaunchedEffect(state.clockTab, groupOpen) { headerHc.reset() }
+        Column(Modifier.weight(1f).fillMaxHeight().nestedScroll(headerHc.connection)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides (if (chrome) headerInset else 0.dp), LocalFooterInset provides (if (chrome && !land) footerInset else 0.dp)) {
+                    // The alarm and world lists run behind the buttons themselves; the other tabs start below them.
+                    Box(Modifier.fillMaxSize().padding(top = if (chrome && state.clockTab > 1) headerInset else 0.dp, bottom = if (chrome && !land && state.clockTab > 1) footerInset else 0.dp)) {
+                        when (state.clockTab) {
+                            0 -> AlarmsPage(state, now, groupOpen, { groupOpen = it }) { editing = it }
+                            1 -> WorldPage(state, { pickZone = { id -> clock.addZone(id) } }, { converter = true })
+                            2 -> StopwatchPage(state)
+                            3 -> TimerPage(state)
+                            else -> FocusScreen(state, embedded = true)
+                        }
+                    }
+                }
+            if (chrome) EdgeFades(headerInset, if (land) 0.dp else footerInset)
             if (chrome) {
                 val sub = when (state.clockTab) {
                     0 -> if (openName != null) {
@@ -223,11 +233,11 @@ fun ClockApp(state: HomeState) {
                         "TODAY ${minText(todays.sumOf { it.minutes })} / ${todays.size} SESSION${if (todays.size == 1) "" else "S"}"
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.TopStart).onSizeChanged { headerInset = with(headerDensity) { it.height.toDp() } }.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { if (state.clockTab == 0 && groupOpen != null) groupOpen = null else state.exitApp() }, contentAlignment = Alignment.Center) {
                         Glyph("back", pal.onGround, 22.dp, 2.4f)
                     }
-                    Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(Modifier.weight(1f).collapsible(headerHc).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         BasicText(if (state.clockTab == 0 && openName != null) openName else "Clock", style = dispStyle(pal.onGround, 30).tight(32), maxLines = 1)
                         Label(sub)
                     }
@@ -244,35 +254,12 @@ fun ClockApp(state: HomeState) {
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (state.clockTab) {
-                    0 -> AlarmsPage(state, now, groupOpen, { groupOpen = it }) { editing = it }
-                    1 -> WorldPage(state, { pickZone = { id -> clock.addZone(id) } }, { converter = true })
-                    2 -> StopwatchPage(state)
-                    3 -> TimerPage(state)
-                    else -> FocusScreen(state, embedded = true)
-                }
-            }
             if (chrome && !land) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(CircleShape).background(surfaceColor(0.1f)).padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    tabNames.forEachIndexed { i, name ->
-                        val on = i == state.clockTab
-                        Row(
-                            Modifier.weight(if (on) 2.3f else 1f).height(52.dp).clip(CircleShape)
-                                .background(if (on) pal.tiles[0] else Color.Transparent).clickable { state.clockTab = i },
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Glyph(tabGlyphs[i], if (on) pal.ink else pal.onGround.copy(alpha = 0.55f), 22.dp, 1.8f)
-                            if (on) {
-                                Spacer(Modifier.width(7.dp))
-                                BasicText(name, style = monoStyle(pal.ink, 9, bold = true), maxLines = 1)
-                            }
-                        }
-                    }
-                }
+                PillNav(
+                    tabGlyphs.zip(tabNames), state.clockTab,
+                    Modifier.align(Alignment.BottomCenter).onSizeChanged { footerInset = with(headerDensity) { it.height.toDp() } },
+                ) { state.clockTab = it }
+            }
             }
         }
         }
@@ -462,7 +449,7 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
         val gid = open
         val g = groups.firstOrNull { it.id == gid }
         val mine = ordered(members(gid))
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (g != null && sel.isEmpty()) {
                 item(key = "edit") {
                     Row(
@@ -487,7 +474,7 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
             item(key = "pad") { Spacer(Modifier.height(4.dp)) }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item(key = "hero") {
                 Box(Modifier.fillMaxWidth().height(150.dp).clip(Big).background(cardBg())) {
                     if (up != null) {
@@ -724,7 +711,7 @@ private fun WorldPage(state: HomeState, onAdd: () -> Unit, onConvert: () -> Unit
         }
     }
     val local = ZoneId.systemDefault()
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "hero") {
             val (t, s) = ClockMath.parts(now.hour, now.minute, is24)
             Box(Modifier.fillMaxWidth().height(190.dp).clip(Big).background(cardBg())) {

@@ -127,48 +127,53 @@ fun TasksScreen(state: HomeState) {
                     viewIds.indexOf(if (sel != "*" && view == "all") "all" else view).coerceAtLeast(0),
                 ) { listSel = "*"; view = viewIds[it] }
             },
+            floating = true,
         ) {
             // Today at a glance.
             val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-            Box(Modifier.fillMaxWidth().height(if (land) 108.dp else 176.dp).clip(RoundedCornerShape(30.dp)).background(pal.tiles[0]).padding(horizontal = 22.dp, vertical = if (land) 12.dp else 18.dp)) {
-                Column(Modifier.align(Alignment.BottomStart)) {
-                    BasicText(
-                        "TODAY / " + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault())).uppercase(),
-                        style = monoStyle(pal.ink, 12, bold = true),
-                    )
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        BasicText("$dayDone", style = dispStyle(pal.ink, if (land) 52 else 80))
-                        // The total is drawn as an outline.
-                        OutlineText("/$dayTotal", dispStyle(pal.ink, if (land) 52 else 80), pal.ink, 3f)
-                    }
-                }
-                Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    BasicText("$dayLeft left", style = bodyStyle(pal.ink, 16))
-                    BasicText(nextText, style = bodyStyle(pal.ink.copy(alpha = 0.8f), 16))
-                }
-            }
-
             // Views, then your lists.
             val chips = lists.map { "list:$it" to it }
             val chipOn = if (sel != "*") "list:$sel" else ""
-            if (chips.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                chips.forEach { (id, name) ->
-                    val on = id == chipOn
-                    Box(
-                        Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) pal.tiles[0] else surfaceColor())
-                            .clickable {
-                                if (id == chipOn) listSel = "*"
-                                else {
-                                    listSel = id.removePrefix("list:")
-                                    view = "all"
-                                }
-                            }.padding(horizontal = 18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { BasicText(name, style = bodyStyle(if (on) pal.ink else pal.onGround, 15, medium = true), maxLines = 1) }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current + 76.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Today at a glance and the lists scroll away with the tasks, behind the buttons.
+                item(key = "today") {
+                Box(Modifier.fillMaxWidth().height(if (land) 108.dp else 176.dp).clip(RoundedCornerShape(30.dp)).background(pal.tiles[0]).padding(horizontal = 22.dp, vertical = if (land) 12.dp else 18.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart)) {
+                        BasicText(
+                            "TODAY / " + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault())).uppercase(),
+                            style = monoStyle(pal.ink, 12, bold = true),
+                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            BasicText("$dayDone", style = dispStyle(pal.ink, if (land) 52 else 80))
+                            // The total is drawn as an outline.
+                            OutlineText("/$dayTotal", dispStyle(pal.ink, if (land) 52 else 80), pal.ink, 3f)
+                        }
+                    }
+                    Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText("$dayLeft left", style = bodyStyle(pal.ink, 16))
+                        BasicText(nextText, style = bodyStyle(pal.ink.copy(alpha = 0.8f), 16))
+                    }
                 }
-            }
-
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                }
+                if (chips.isNotEmpty()) item(key = "chips") {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    chips.forEach { (id, name) ->
+                        val on = id == chipOn
+                        Box(
+                            Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) pal.tiles[0] else surfaceColor())
+                                .clickable {
+                                    if (id == chipOn) listSel = "*"
+                                    else {
+                                        listSel = id.removePrefix("list:")
+                                        view = "all"
+                                    }
+                                }.padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { BasicText(name, style = bodyStyle(if (on) pal.ink else pal.onGround, 15, medium = true), maxLines = 1) }
+                    }
+                }
+                }
                 if (rows.isEmpty()) {
                     item(key = "empty") {
                         BasicText(
@@ -189,14 +194,27 @@ fun TasksScreen(state: HomeState) {
                 }
             }
 
+                EdgeFades(0.dp, LocalFooterInset.current + 70.dp)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(pal.tiles[0].copy(alpha = 0.14f)).padding(start = 22.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = LocalFooterInset.current).fillMaxWidth()
+                    .clip(CircleShape).background(pal.ground).background(surfaceColor(0.1f))
+                    .border(1.dp, pal.onGround.copy(alpha = 0.1f), CircleShape)
+                    .padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Field(text, { text = it }, "Add a task, or try: call mom 5pm", Modifier.weight(1f), onDone = { submit() }, keepKeyboard = true)
-                Box(Modifier.size(48.dp).clip(CircleShape).background(pal.tiles[0]).clickable { openNew() }, contentAlignment = Alignment.Center) {
-                    Glyph("plus", pal.ink, 22.dp, 2.6f)
+                Glyph("plus", pal.onGround.copy(alpha = 0.4f), 18.dp, 2.2f)
+                Field(text, { text = it }, "New reminder, e.g. call mom 5pm", Modifier.weight(1f).padding(start = 10.dp), onDone = { submit() }, keepKeyboard = true)
+                // Empty: opens the full editor. With words typed: lights up and adds them.
+                val ready = text.isNotBlank()
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .background(if (ready) pal.tiles[0] else pal.onGround.copy(alpha = 0.12f))
+                        .clickable { if (ready) submit() else openNew() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Glyph(if (ready) "check" else "plus", if (ready) pal.ink else pal.onGround, 22.dp, 2.6f)
                 }
+            }
             }
             Spacer(Modifier.height(2.dp))
         }

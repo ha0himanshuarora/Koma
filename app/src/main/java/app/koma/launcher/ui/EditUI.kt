@@ -68,7 +68,7 @@ fun EditTopBar(state: HomeState) {
 private fun BarIcon(glyph: String, size: Int = 40, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val pal = LocalPalette.current
     Box(
-        modifier.size(size.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
+        modifier.size(size.dp).clip(CircleShape).background(pal.ground.copy(alpha = 0.9f)).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, pal.onGround, (size / 2).dp, 2.2f) }
 }
@@ -83,7 +83,7 @@ fun EditBar(state: HomeState) {
     val sel = state.tiles.firstOrNull { it.id == state.selectedId }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(
-            Modifier.tourTarget("edit_bar").fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(pal.onGround.copy(alpha = 0.1f)).padding(8.dp),
+            Modifier.tourTarget("edit_bar").fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(pal.ground.copy(alpha = 0.9f)).background(pal.onGround.copy(alpha = 0.1f)).padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

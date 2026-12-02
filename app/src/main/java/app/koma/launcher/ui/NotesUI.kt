@@ -129,27 +129,34 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
                     navIds.indexOf(if (v.startsWith("label:")) "all" else v).coerceAtLeast(0),
                 ) { view = navIds[it] }
             },
+            floating = true,
         ) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(surfaceColor()).padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Glyph("search", pal.onGround.copy(alpha = 0.6f), 20.dp, 2f)
-                Spacer(Modifier.width(10.dp))
-                Field(query, { query = it }, "Search notes", Modifier.weight(1f))
-            }
+            // The search box, the labels and the notes are one list, so they all scroll up behind the buttons.
             val chips = labels.map { "label:$it" to it }
-            if (chips.isNotEmpty() && v != "archive" && v != "bin") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                chips.forEach { (id, name) ->
-                    val on = id == v
-                    Box(
-                        Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) pal.tiles[0] else surfaceColor())
-                            .clickable { view = if (id == v) "all" else id }.padding(horizontal = 18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { BasicText(name, style = bodyStyle(if (on) pal.ink else pal.onGround, 15, medium = true), maxLines = 1) }
+            val searchBox: @Composable () -> Unit = {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(surfaceColor()).padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Glyph("search", pal.onGround.copy(alpha = 0.6f), 20.dp, 2f)
+                    Spacer(Modifier.width(10.dp))
+                    Field(query, { query = it }, "Search notes", Modifier.weight(1f))
                 }
             }
-            if (shown.isEmpty()) {
+            val showChips = chips.isNotEmpty() && v != "archive" && v != "bin"
+            val labelRow: @Composable () -> Unit = {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    chips.forEach { (id, name) ->
+                        val on = id == v
+                        Box(
+                            Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) pal.tiles[0] else surfaceColor())
+                                .clickable { view = if (id == v) "all" else id }.padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { BasicText(name, style = bodyStyle(if (on) pal.ink else pal.onGround, 15, medium = true), maxLines = 1) }
+                    }
+                }
+            }
+            val emptyIcon: @Composable () -> Unit = {
                 Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
                     Glyph(
                         when {
@@ -164,15 +171,22 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
                     )
                 }
             }
+            val topRoom = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current)
             if (grid) {
                 LazyVerticalStaggeredGrid(
-                    StaggeredGridCells.Fixed(2), Modifier.weight(1f),
+                    StaggeredGridCells.Fixed(2), Modifier.weight(1f), contentPadding = topRoom,
                     verticalItemSpacing = 10.dp, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    item(key = "search", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { searchBox() }
+                    if (showChips) item(key = "labels", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { labelRow() }
+                    if (shown.isEmpty()) item(key = "none", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { emptyIcon() }
                     staggeredItems(shown, key = { it.id }) { NoteCard(state, it, true) { open(it) } }
                 }
             } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(Modifier.weight(1f), contentPadding = topRoom, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item(key = "search") { searchBox() }
+                    if (showChips) item(key = "labels") { labelRow() }
+                    if (shown.isEmpty()) item(key = "none") { emptyIcon() }
                     items(shown, key = { it.id }) { NoteCard(state, it, false) { open(it) } }
                 }
             }

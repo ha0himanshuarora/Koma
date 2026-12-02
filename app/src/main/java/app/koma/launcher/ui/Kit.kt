@@ -13,6 +13,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -44,6 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.roundToInt
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
@@ -334,6 +342,75 @@ fun Field(
 
 // ---- page and sheet ----------------------------------------------------------------------------
 
+/**
+ * The buttons of a page (back, settings, plus) float over its content, which scrolls up behind them. The title beside
+ * them slides away and fades as the content scrolls, and is back when it is at the top again.
+ *
+ * Put [connection] on the page with nestedScroll and [collapsible] on the title; whatever scrolls inside drives it. A
+ * scrolling list that runs behind the buttons leaves [LocalHeaderInset] free at its top.
+ */
+class HeaderCollapse {
+    internal var height = 0f
+    private var pos by androidx.compose.runtime.mutableFloatStateOf(0f)
+    internal val offset: Float get() = -pos.coerceAtMost(height)
+    fun reset() { pos = 0f }
+    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        // How far the content has scrolled, counted from what it really used. Anything left over at the top means it is back there.
+        override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+            pos = if (available.y > 0f) 0f else (pos - consumed.y).coerceAtLeast(0f)
+            return androidx.compose.ui.geometry.Offset.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberHeaderCollapse(): HeaderCollapse = remember { HeaderCollapse() }
+
+/** The room the floating buttons take at the top of a page. A scrolling list starts its first item below it. */
+val LocalHeaderInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** The room the floating bottom bar takes. A scroller that runs behind it leaves this much free at its end. */
+val LocalFooterInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** The title slides up and fades with the content's scroll. It does not change the layout. */
+fun Modifier.collapsible(s: HeaderCollapse): Modifier = this
+    .onSizeChanged { s.height = it.height.toFloat() }
+    .graphicsLayer {
+        translationY = s.offset
+        // Gone well before it reaches the status bar, so no half-hidden title is left behind.
+        alpha = if (s.height > 0f) (1f + s.offset / (s.height * 0.4f)).coerceIn(0f, 1f) else 1f
+    }
+
+/**
+ * Where the floating buttons or bar cover scrolling content, the content fades into the page colour instead of being
+ * cut off. Put it above the content and below the buttons.
+ */
+@Composable
+fun BoxScope.EdgeFades(top: Dp, bottom: Dp) {
+    // The page's own colour at a low strength, easing out slowly (a smoothstep) so there is no visible end to the shade.
+    val g = LocalPalette.current.ground
+    val soft = 30.dp
+    val steps = 8
+    fun stops(strong: Float, reverse: Boolean): Array<Pair<Float, androidx.compose.ui.graphics.Color>> = Array(steps + 1) { i ->
+        val t = i / steps.toFloat()
+        val ease = 1f - t * t * (3f - 2f * t)
+        val pos = if (reverse) 1f - t else t
+        pos to g.copy(alpha = strong * ease)
+    }.let { arr -> if (reverse) arr.reversedArray() else arr }
+    if (top > 0.dp) Box(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + soft)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(*stops(0.55f, false))),
+    )
+    if (bottom > 0.dp) Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + soft)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(*stops(0.55f, true))),
+    )
+}
+
+/** The first thing in a scroller that fills the whole page (a floating AppPage, or a Clock list): keeps its first item clear of the floating buttons until it scrolls. */
+@Composable
+fun HeaderSpace() { Spacer(Modifier.height(LocalHeaderInset.current)) }
+
 /** A full-screen page on the ground colour with a back arrow and title. */
 @Composable
 fun Page(
@@ -345,31 +422,47 @@ fun Page(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pal = LocalPalette.current
-    Column(
+    val hc = rememberHeaderCollapse()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var inset by remember { mutableStateOf(66.dp) }
+    Box(
         Modifier
             .fillMaxSize()
             .background(pal.ground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
+            .nestedScroll(hc.connection)
     ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides inset) {
+            if (scroll) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Spacer(Modifier.height(inset))
+                    content()
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = inset + 8.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    content = content,
+                )
+            }
+        }
+        EdgeFades(inset, 0.dp)
         Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+            Modifier.align(Alignment.TopStart).onSizeChanged { inset = with(density) { it.height.toDp() } }.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) CircleBtn("back", onClick = onBack)
-            Column(Modifier.weight(1f).padding(start = if (onBack != null) 14.dp else 4.dp)) {
+            Column(Modifier.weight(1f).collapsible(hc).padding(start = if (onBack != null) 14.dp else 4.dp)) {
                 BasicText(title, style = dispStyle(pal.onGround, 30), maxLines = 1)
                 if (kicker.isNotEmpty()) BasicText(kicker.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
             }
             actions()
         }
-        val base = Modifier.weight(1f).fillMaxWidth()
-        Column(
-            (if (scroll) base.verticalScroll(rememberScrollState()) else base).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
     }
 }
 
@@ -518,26 +611,35 @@ fun AppPage(
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
     nav: (@Composable () -> Unit)? = null,
+    floating: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pal = LocalPalette.current
     val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    Row(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 12.dp)) {
+    val hc = rememberHeaderCollapse()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var inset by remember { mutableStateOf(66.dp) }
+    var footer by remember { mutableStateOf(80.dp) }
+    val bottomBar = !land && nav != null
+    Row(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 12.dp).nestedScroll(hc.connection)) {
         if (land && nav != null) {
             nav()
             Spacer(Modifier.width(12.dp))
         }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides inset, LocalFooterInset provides (if (bottomBar) footer else 0.dp)) {
+                Column(Modifier.fillMaxSize().padding(top = if (floating) 0.dp else inset, bottom = if (bottomBar && !floating) footer else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            }
+            EdgeFades(inset, if (bottomBar) footer else 0.dp)
+            Row(Modifier.align(Alignment.TopStart).onSizeChanged { inset = with(density) { it.height.toDp() } }.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleBtn("back", onClick = onBack)
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Column(Modifier.weight(1f).collapsible(hc).padding(start = 14.dp)) {
                     BasicText(title, style = dispStyle(pal.onGround, 30), maxLines = 1)
                     if (sub.isNotBlank()) BasicText(sub.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
             }
-            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
-            if (!land) nav?.invoke()
+            if (bottomBar) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { footer = with(density) { it.height.toDp() } }) { nav?.invoke() }
         }
     }
 }

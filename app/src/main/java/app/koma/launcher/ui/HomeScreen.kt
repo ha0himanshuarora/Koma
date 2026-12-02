@@ -392,8 +392,15 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
         return -1
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().onSizeChanged { colH = it.height }) {
-        if (edit) EditTopBar(state) else Spacer(Modifier.height(10.dp))
+    // While editing, the buttons on top and the bar below float over the tiles, which scroll up behind them.
+    val densityNow = LocalDensity.current
+    var barTop by remember { mutableStateOf(64.dp) }
+    var barBottom by remember { mutableStateOf(84.dp) }
+    val floatTop = edit && !chrome
+    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().onSizeChanged { colH = it.height }) {
+        // The Today home has its own header above the tiles, so there the top bar keeps its own row.
+        if (edit && chrome) Spacer(Modifier.height(barTop)) else Spacer(Modifier.height(10.dp))
         if (chrome) TodayHeader(state, ctx)
 
         Box(
@@ -475,6 +482,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                 .padding(horizontal = 6.dp)
         ) {
             Column(Modifier.fillMaxWidth()) {
+                if (floatTop) Spacer(Modifier.height(barTop - 10.dp))
                 Box(Modifier.fillMaxWidth().onSizeChanged { gridW = it.width }) {
                     val cells = remember(state.tiles, cols) { pack(state.tiles, cols) }
                     TileGrid(
@@ -571,10 +579,10 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                             if (id != null) {
                                                 change.consume()
                                                 dragPos += amount
-                                                val vy = dragPos.y - scroll.value
+                                                val vy = dragPos.y + (if (floatTop) with(densityNow) { (barTop - 10.dp).toPx() } else 0f) - scroll.value
                                                 val dy = when {
-                                                    vy < 90f -> -22f
-                                                    vy > viewH - 90f -> 22f
+                                                    vy < 90f + (if (floatTop) with(densityNow) { barTop.toPx() } else 0f) -> -22f
+                                                    vy > viewH - 90f - with(densityNow) { barBottom.toPx() } -> 22f
                                                     else -> 0f
                                                 }
                                                 if (dy != 0f) {
@@ -775,6 +783,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                         }
                     }
                 }
+                if (edit) Spacer(Modifier.height(barBottom))
             }
         }
 
@@ -782,7 +791,12 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
             TodayMusic(state, ctx)
             TodayDock(state, ctx)
         }
-        if (edit) EditBar(state)
+    }
+    if (edit) {
+        EdgeFades(if (floatTop) barTop else 0.dp, barBottom)
+        Box(Modifier.align(Alignment.TopCenter).onSizeChanged { barTop = with(densityNow) { it.height.toDp() } }) { EditTopBar(state) }
+        Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { barBottom = with(densityNow) { it.height.toDp() } }) { EditBar(state) }
+    }
     }
 }
 

@@ -1,5 +1,9 @@
 package app.koma.launcher.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -94,25 +98,32 @@ fun KomaApps(state: HomeState) {
     val land = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val ctx = LocalContext.current
     val apps = komaApps(state)
-    Column(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleBtn("back") { state.goHome() }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                BasicText("Koma apps", style = dispStyle(pal.onGround, 30), maxLines = 1)
-                BasicText("BUILT IN / ${apps.size} APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
-            }
-        }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PageHero("BUILT IN", "Koma apps", "Made for the launcher. Nothing leaves your phone.", pal.tiles[0])
-            Box(Modifier.tourTarget("kapps_list")) {
-                Group {
-                    apps.forEachIndexed { i, a ->
-                        ListRow(a.name, glyph = a.glyph, tint = pal.tiles[(i + 1) % pal.tiles.size], onClick = { if (state.tour.active || !launchKomaApp(ctx, a)) a.open() })
+    val hc = rememberHeaderCollapse()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var inset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(68.dp) }
+    Box(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp).nestedScroll(hc.connection)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides inset) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HeaderSpace()
+                PageHero("BUILT IN", "Koma apps", "Made for the launcher. Nothing leaves your phone.", pal.tiles[0])
+                Box(Modifier.tourTarget("kapps_list")) {
+                    Group {
+                        apps.forEachIndexed { i, a ->
+                            ListRow(a.name, glyph = a.glyph, tint = pal.tiles[(i + 1) % pal.tiles.size], onClick = { if (state.tour.active || !launchKomaApp(ctx, a)) a.open() })
+                        }
                     }
                 }
+            }
+        }
+        EdgeFades(inset, 0.dp)
+        Row(Modifier.align(Alignment.TopStart).onSizeChanged { inset = with(density) { it.height.toDp() } }.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleBtn("back") { state.goHome() }
+            Column(Modifier.weight(1f).collapsible(hc).padding(start = 14.dp)) {
+                BasicText("Koma apps", style = dispStyle(pal.onGround, 30), maxLines = 1)
+                BasicText("BUILT IN / ${apps.size} APPS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
             }
         }
     }

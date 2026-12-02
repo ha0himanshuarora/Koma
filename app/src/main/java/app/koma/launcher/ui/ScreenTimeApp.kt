@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,8 +123,10 @@ fun ScreenTimeApp(state: HomeState) {
         sub = when (tab) { 0 -> "Day"; 1 -> "Week"; else -> "Limits" },
         onBack = { state.exitApp() },
         nav = { PillNav(listOf("bars" to "DAY", "cal" to "WEEK", "lock" to "LIMITS"), tab) { tab = it } },
+        floating = true,
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeaderSpace()
             if (!granted && tab != 2) {
                 InfoCard("USAGE ACCESS") {
                     Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -264,6 +267,7 @@ private fun DayTab(state: HomeState, data: STData, back: Int, setBack: (Int) -> 
     val surf = surfaceColor(0.1f)
 
     // A strip of the last 7 days: pick one to see it. Each shows its own total as a small bar.
+    val weekPeak = (data.week.maxOfOrNull { it.total } ?: 1L).coerceAtLeast(1L)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         data.week.forEachIndexed { i, d ->
             val on = i == idx
@@ -274,6 +278,9 @@ private fun DayTab(state: HomeState, data: STData, back: Int, setBack: (Int) -> 
             ) {
                 BasicText(d.day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()).uppercase(), style = monoStyle(fg.copy(alpha = if (on) 1f else 0.6f), 10, bold = on))
                 BasicText("${d.day.dayOfMonth}", style = monoStyle(fg.copy(alpha = if (on) 1f else 0.6f), 10, bold = on))
+                Box(Modifier.width(22.dp).height(4.dp).clip(CircleShape).background(fg.copy(alpha = 0.15f)), contentAlignment = Alignment.CenterStart) {
+                    if (d.total > 0L) Box(Modifier.fillMaxHeight().fillMaxWidth((d.total.toFloat() / weekPeak).coerceIn(0.1f, 1f)).clip(CircleShape).background(if (on) pal.ink else pal.tiles[0]))
+                }
             }
         }
     }
@@ -302,7 +309,7 @@ private fun DayTab(state: HomeState, data: STData, back: Int, setBack: (Int) -> 
     var selH by remember(day.day) { mutableIntStateOf(-1) }
     InfoCard("BY HOUR") {
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
                 day.hours.forEachIndexed { h, ms ->
                     val lit = if (selH >= 0) h == selH else h == peak
                     Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).clickable { selH = if (selH == h) -1 else h }, contentAlignment = Alignment.BottomCenter) {
@@ -319,8 +326,13 @@ private fun DayTab(state: HomeState, data: STData, back: Int, setBack: (Int) -> 
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf(0, 6, 12, 18).forEach { BasicText(hourName(it), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10)) }
+            // Each label sits under its own bar, so 12p is under noon's bar and not spread to the card's edge.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (h in 0 until 24) {
+                    Box(Modifier.weight(1f)) {
+                        if (h % 6 == 0) BasicText(hourName(h), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1, softWrap = false, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true))
+                    }
+                }
             }
             if (selH >= 0) BasicText("${hourName(selH)} to ${hourName((selH + 1) % 24)}: ${dur(day.hours[selH])}", style = bodyStyle(pal.onGround, 13, medium = true))
             else if (day.hours[peak] > 0L) BasicText("Busiest hour ${hourName(peak)}, ${dur(day.hours[peak])}. Tap a bar to see another.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 13))
