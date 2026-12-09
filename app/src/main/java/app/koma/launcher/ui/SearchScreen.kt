@@ -129,8 +129,7 @@ fun SearchScreen(state: HomeState) {
             if (q.isNotEmpty() || apps.isNotEmpty() || quick != null || contacts.isNotEmpty()) {
                 // Tall results scroll inside the panel, starting from the bottom so the apps next to the field stay in view.
                 Column(
-                    Modifier.weight(1f, fill = false).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(pal.ground.copy(alpha = 0.96f))
-                        .border(1.dp, pal.onGround.copy(alpha = 0.1f), RoundedCornerShape(24.dp))
+                    Modifier.weight(1f, fill = false).fillMaxWidth().searchFace(state, RoundedCornerShape(24.dp), 0.1f)
                         .pointerInput(Unit) { detectTapGestures { } }
                         .verticalScroll(rememberScrollState(), reverseScrolling = true)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -173,8 +172,7 @@ fun SearchScreen(state: HomeState) {
                 }
             }
             Row(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(pal.ground.copy(alpha = 0.96f))
-                    .border(1.dp, pal.onGround.copy(alpha = 0.14f), RoundedCornerShape(50)).padding(start = 18.dp, end = 10.dp),
+                Modifier.fillMaxWidth().height(52.dp).searchFace(state, RoundedCornerShape(50), 0.14f).padding(start = 18.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Magnifier(pal.onGround.copy(alpha = 0.7f), 20.dp)
@@ -209,6 +207,18 @@ fun SearchScreen(state: HomeState) {
             }
         }
     }
+}
+
+/** The search panel and field, made in the app drawer's panel style and colour. With the drawer panel off they keep the plain dark surface. */
+@androidx.compose.runtime.Composable
+private fun Modifier.searchFace(state: HomeState, shape: androidx.compose.ui.graphics.Shape, lineAlpha: Float): Modifier {
+    val pal = state.palette
+    val style = state.prefs.drawerPanelLook
+    return if (style == "none") this.clip(shape).background(pal.ground.copy(alpha = 0.96f)).border(1.dp, pal.onGround.copy(alpha = lineAlpha), shape)
+    else this.drawerPanel(
+        style, shape, pal.ground, pal.onGround.copy(alpha = 0.16f), pal.tiles[0], state.dark,
+        state.prefs.drawerPanelColor.let { if (it >= 0) pal.all[it % pal.all.size] else null },
+    )
 }
 
 internal fun runQuick(ctx: android.content.Context, a: QuickAnswer) {

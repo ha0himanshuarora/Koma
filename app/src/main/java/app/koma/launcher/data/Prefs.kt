@@ -74,6 +74,14 @@ class Prefs(sp: SharedPreferences) {
     /** The two apps the Today dock held before its buttons became components. Only read, to carry them over. */
     var dock1 by Pref(sp, "dock_1", "")
     var dock2 by Pref(sp, "dock_2", "")
+    /** The Today header: "left" or "centre", the clock size ("s", "m", "l"), the weather ("chip", "line" or "off"), and the date and greeting lines. */
+    var todayAlign by Pref(sp, "today_align", "left")
+    var todaySize by Pref(sp, "today_size", "m")
+    /** The header clock: "classic", "stack", "words", "date" or "ring". */
+    var todayStyle by Pref(sp, "today_style", "classic")
+    var todayWeather by Pref(sp, "today_weather", "chip")
+    var todayDate by Pref(sp, "today_date", true)
+    var todayGreeting by Pref(sp, "today_greeting", true)
     /** The music app the Today music strip opens when nothing is playing. */
     var todayMusic by Pref(sp, "today_music", "")
     /** Removing a component leaves an empty space of its size instead of pulling the ones below up. */
@@ -97,7 +105,8 @@ class Prefs(sp: SharedPreferences) {
         .put("music_style", musicStyle).put("clock_style", clockStyle).put("clock_seconds", clockSeconds).put("clock_font", clockFont)
         .put("clock_tone", clockTone).put("text_scale", textScale).put("icon_style", iconStyle)
         .put("icon_shape", iconShape).put("tile_badge", tileBadge).put("bt_icon", btIcon).put("icon_pack", iconPack).put("force_icons", forceIcons)
-        .put("drawer_bg", drawerBg).put("drawer_height", drawerHeight).put("drawer_panel", drawerPanel)
+        .put("drawer_bg", drawerBg).put("drawer_height", drawerHeight).put("drawer_panel", drawerPanel).put("drawer_panel_style", drawerPanelStyle).put("drawer_panel_color", drawerPanelColor)
+        .put("today_align", todayAlign).put("today_size", todaySize).put("today_style", todayStyle).put("today_weather", todayWeather).put("today_date", todayDate).put("today_greeting", todayGreeting)
         .put("drawer_koma", drawerKoma).put("drawer_headers", drawerHeaders).put("use_image_colours", useImageColours)
         .put("image_seeds", imageSeeds).put("main_seed", mainSeed).put("grid_cols", gridCols)
         .put("grid_rows", gridRows).put("folders", foldersJson)
@@ -112,7 +121,8 @@ class Prefs(sp: SharedPreferences) {
         b("clock_seconds") { clockSeconds = it }; s("clock_font") { clockFont = it }; s("clock_tone") { clockTone = it }
         i("text_scale") { textScale = it }; s("icon_style") { iconStyle = it }; s("icon_shape") { iconShape = it }; s("tile_badge") { tileBadge = it }; s("bt_icon") { btIcon = it }
         s("icon_pack") { iconPack = it }; b("force_icons") { forceIcons = it }; i("drawer_bg") { drawerBg = it }
-        i("drawer_height") { drawerHeight = it }; b("drawer_panel") { drawerPanel = it }
+        i("drawer_height") { drawerHeight = it }; b("drawer_panel") { drawerPanel = it }; s("drawer_panel_style") { drawerPanelStyle = it }; i("drawer_panel_color") { drawerPanelColor = it }
+        s("today_align") { todayAlign = it }; s("today_size") { todaySize = it }; s("today_style") { todayStyle = it }; s("today_weather") { todayWeather = it }; b("today_date") { todayDate = it }; b("today_greeting") { todayGreeting = it }
         s("drawer_koma") { drawerKoma = it }; b("drawer_headers") { drawerHeaders = it }; b("use_image_colours") { useImageColours = it }
         s("image_seeds") { imageSeeds = it }; i("main_seed") { mainSeed = it }; i("grid_cols") { gridCols = it }
         i("grid_rows") { gridRows = it }; s("folders") { foldersJson = it }
@@ -130,7 +140,7 @@ class Prefs(sp: SharedPreferences) {
     var customSeed by Pref(sp, "custom_seed", 0xFFF2A541.toInt())
     /** 0 solid, 1 dimmed wallpaper, 2 clear wallpaper. */
     var ground by Pref(sp, "ground", 0)
-    // Tile look: "solid", "glass" (frosted like the drawer panel) or "tint" (frosted, in the palette's colours).
+    // Tile look: "solid", "glass" (frosted like the drawer panel), "tint" (frosted, in the palette's colours), "metal" (brushed) or "wood" (grained).
     var tileStyle by Pref(sp, "tile_style", "solid")
 
     // Type and clock
@@ -191,6 +201,12 @@ class Prefs(sp: SharedPreferences) {
     /** 0 compact, 1 tall, 2 full height (default). */
     var drawerHeight by Pref(sp, "drawer_height", 2)
     var drawerPanel by Pref(sp, "drawer_panel", true)
+
+    /** The drawer panel's style: "none", or any tile style. Empty until chosen, when the old frosted-panel switch decides. */
+    var drawerPanelStyle by Pref(sp, "drawer_panel_style", "")
+    /** Palette index for the drawer panel, or -1 for the page colour. Only styles that take a colour use it. */
+    var drawerPanelColor by Pref(sp, "drawer_panel_color", -1)
+    val drawerPanelLook: String get() = drawerPanelStyle.ifEmpty { if (drawerPanel) "glass" else "none" }
     var drawerSearch by Pref(sp, "drawer_search", true)
     var drawerHeaders by Pref(sp, "drawer_headers", true)
     /** "alpha", "za", "recent" or "newest". */

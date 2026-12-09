@@ -229,6 +229,18 @@ private fun HomePage(state: HomeState) {
             ListRow("Looks", state.looks.size.let { if (it == 0) "" else "$it saved" }, "palette", t[4 % t.size], onClick = { go("looks") })
             ListRow("Theme", if (state.prefs.follow) "Following your wallpaper" else pal.name, "palette", t[0 % t.size], onClick = { go("colour") })
         }
+        if (state.today) Group("TODAY HEADER", hint = "The clock and weather above the grid. Tap the clock to open the Clock app.") {
+            Dropdown(
+                listOf("classic" to "CLASSIC", "stack" to "STACKED", "words" to "IN WORDS", "date" to "BIG DATE", "ring" to "DAY RING"),
+                state.prefs.todayStyle, "Clock style",
+            ) { state.prefs.todayStyle = it }
+            Dropdown(listOf("left" to "LEFT", "centre" to "CENTRE"), state.prefs.todayAlign, "Alignment") { state.prefs.todayAlign = it }
+            Dropdown(listOf("s" to "SMALL", "m" to "MEDIUM", "l" to "LARGE"), state.prefs.todaySize, "Clock size") { state.prefs.todaySize = it }
+            Dropdown(listOf("chip" to "CARD", "line" to "IN THE DATE LINE", "off" to "HIDDEN"), state.prefs.todayWeather, "Weather") { state.prefs.todayWeather = it }
+            SwitchRow("Date", "", state.prefs.todayDate) { state.prefs.todayDate = it }
+            SwitchRow("Greeting", "Good morning, good night...", state.prefs.todayGreeting) { state.prefs.todayGreeting = it }
+            SwitchRow("Seconds", "", state.prefs.clockSeconds) { state.prefs.clockSeconds = it }
+        }
         Group("GESTURES") {
             ListRow("Home screen", "", "all", t[3 % t.size], onClick = { go("gestures") })
         }
@@ -422,7 +434,7 @@ private fun ColourPage(state: HomeState) {
             hint = if (prefs.themeMode == "system") "Following your phone: currently ${if (state.dark) "dark" else "light"}." else null,
         ) {
             Dropdown(listOf("system" to "FOLLOW PHONE", "light" to "LIGHT", "dark" to "DARK"), prefs.themeMode, "Mode") { m -> state.theme { themeMode = m } }
-            Dropdown(listOf("solid" to "SOLID", "glass" to "GLASS", "tint" to "TINTED GLASS"), prefs.tileStyle, "Tile style") { prefs.tileStyle = it }
+            Dropdown(TILE_STYLES, prefs.tileStyle, "Tile style") { prefs.tileStyle = it }
             Dropdown(listOf("0" to "SOLID", "1" to "DIM WALLPAPER", "2" to "CLEAR WALLPAPER"), prefs.ground.toString(), "Home background") { prefs.ground = it.toInt() }
         }
     }
@@ -895,7 +907,8 @@ private fun ColumnScope.DrawerBody(state: HomeState) {
         Dropdown(listOf("top" to "TOP", "bottom" to "BOTTOM"), prefs.drawerKoma, "Koma apps") { prefs.drawerKoma = it }
     }
     Group("OPTIONS") {
-        SwitchRow("Frosted panel", "", prefs.drawerPanel) { prefs.drawerPanel = it }
+        Dropdown(listOf("none" to "NONE") + TILE_STYLES, prefs.drawerPanelLook, "Panel") { prefs.drawerPanelStyle = it; prefs.drawerPanel = it != "none" }
+        if (prefs.drawerPanelLook.let { it != "none" && it != "glass" }) ColourRow(prefs.drawerPanelColor) { prefs.drawerPanelColor = it }
         SwitchRow("Search bar", "", prefs.drawerSearch) { prefs.drawerSearch = it }
         SwitchRow("Section letters", if (byName) "" else "Sorted by name only", prefs.drawerHeaders && byName) { prefs.drawerHeaders = it }
         SwitchRow("Left-handed", "", prefs.leftHanded) { prefs.leftHanded = it }

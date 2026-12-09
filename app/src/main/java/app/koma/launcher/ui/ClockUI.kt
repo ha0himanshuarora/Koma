@@ -198,15 +198,16 @@ fun ClockApp(state: HomeState) {
             Spacer(Modifier.width(12.dp))
         }
         val headerHc = rememberHeaderCollapse()
+        val navHide = navHideFraction(headerHc)
         val headerDensity = androidx.compose.ui.platform.LocalDensity.current
         var headerInset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(68.dp) }
         var footerInset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(84.dp) }
         androidx.compose.runtime.LaunchedEffect(state.clockTab, groupOpen) { headerHc.reset() }
         Column(Modifier.weight(1f).fillMaxHeight().nestedScroll(headerHc.connection)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides (if (chrome) headerInset else 0.dp), LocalFooterInset provides (if (chrome && !land) footerInset else 0.dp)) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides (if (chrome) headerInset else 0.dp), LocalFooterInset provides (if (chrome && !land) footerInset * (1f - navHide) else 0.dp)) {
                     // The alarm and world lists run behind the buttons themselves; the other tabs start below them.
-                    Box(Modifier.fillMaxSize().padding(top = if (chrome && state.clockTab in 2..3) headerInset else 0.dp, bottom = if (chrome && !land && state.clockTab in 2..3) footerInset else 0.dp)) {
+                    Box(Modifier.fillMaxSize().padding(top = if (chrome && state.clockTab in 2..3) headerInset else 0.dp, bottom = if (chrome && !land && state.clockTab in 2..3) footerInset * (1f - navHide) else 0.dp)) {
                         when (state.clockTab) {
                             0 -> AlarmsPage(state, now, groupOpen, { groupOpen = it }) { editing = it }
                             1 -> WorldPage(state, { pickZone = { id -> clock.addZone(id) } }, { converter = true })
@@ -255,10 +256,12 @@ fun ClockApp(state: HomeState) {
                 }
             }
             if (chrome && !land) {
-                PillNav(
-                    tabGlyphs.zip(tabNames), state.clockTab,
-                    Modifier.align(Alignment.BottomCenter).onSizeChanged { footerInset = with(headerDensity) { it.height.toDp() } },
-                ) { state.clockTab = it }
+                androidx.compose.runtime.CompositionLocalProvider(LocalNavCollapse provides headerHc) {
+                    PillNav(
+                        tabGlyphs.zip(tabNames), state.clockTab,
+                        Modifier.align(Alignment.BottomCenter).onSizeChanged { footerInset = with(headerDensity) { it.height.toDp() } },
+                    ) { state.clockTab = it }
+                }
             }
             }
         }

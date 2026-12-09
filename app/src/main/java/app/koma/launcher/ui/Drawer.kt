@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -311,7 +312,8 @@ fun Drawer(state: HomeState) {
         2 -> pal.ground
         else -> Color.Black.copy(alpha = 0.3f)
     }
-    val panelOn = state.prefs.drawerPanel
+    val panelStyle = state.prefs.drawerPanelLook
+    val panelOn = panelStyle != "none"
     val shadow = if (panelOn) null else Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 10f)
     Box(Modifier.fillMaxSize().background(scrim).imePadding()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -388,7 +390,8 @@ fun Drawer(state: HomeState) {
                     .then(if (panelOn) Modifier.width(panelWidth) else Modifier.fillMaxWidth())
                     .then(if (tallFrac >= 1f) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxHeight * tallFrac))
                     .then(
-                        if (panelOn) Modifier.clip(panelShape).background(pal.ground.copy(alpha = 0.58f)).border(1.dp, pal.onGround.copy(alpha = 0.16f), panelShape)
+                        if (panelOn) Modifier.drawerPanel(panelStyle, panelShape, pal.ground, pal.onGround.copy(alpha = 0.16f), pal.tiles[0], state.dark,
+                            state.prefs.drawerPanelColor.let { if (it >= 0) pal.all[it % pal.all.size] else null })
                         else Modifier
                     )
                     .padding(start = 18.dp, end = 12.dp, top = 20.dp, bottom = 14.dp),
@@ -424,6 +427,21 @@ fun Drawer(state: HomeState) {
                         .weight(1f, fill = tallFrac >= 1f)
                         .fillMaxWidth()
                         .onSizeChanged { listH = it.height }
+                        // Rows fade out into the top and bottom edges instead of being cut by a straight line, wherever more is hidden past them.
+                        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val f = 26.dp.toPx().coerceAtMost(size.height / 3f)
+                            if (listState.canScrollBackward) drawRect(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = f),
+                                size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                            )
+                            if (listState.canScrollForward) drawRect(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - f, endY = size.height),
+                                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - f),
+                                size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                            )
+                        }
                         .graphicsLayer {
                             // While scrubbing, the letter's apps slide down or up the panel with the finger.
                             if (scrub != null) {

@@ -517,8 +517,9 @@ internal fun decodePhoto(ctx: Context, uri: String): ImageBitmap? = try {
 }
 
 @Composable
-fun PhotoTile(bg: Color, ink: Color, uri: String) {
+fun PhotoTile(bg: Color, ink: Color, cfg: app.koma.launcher.data.PhotoCfg, pal: app.koma.launcher.ui.Palette) {
     val ctx = LocalContext.current
+    val uri = cfg.uri
     val bmp by produceState<ImageBitmap?>(null, uri) {
         value = if (uri.isBlank()) null else withContext(Dispatchers.IO) { decodePhoto(ctx, uri) }
     }
@@ -528,6 +529,40 @@ fun PhotoTile(bg: Color, ink: Color, uri: String) {
         else Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Glyph("pics", ink, 26.dp, 2f)
             BasicText(if (uri.isBlank()) "Tap to choose a photo" else "Photo unavailable", style = display(14.sp, ink, 0.em, 1.05f))
+        }
+        if (cfg.text.isNotBlank()) {
+            val col = cfg.pos % 3
+            val row = cfg.pos / 3
+            // A shade on the side the text sits on, so it reads on a bright or busy picture.
+            if (cfg.shade && b != null) Box(
+                Modifier.fillMaxSize().background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        when (row) {
+                            0 -> listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)
+                            2 -> listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
+                            else -> listOf(Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.3f))
+                        }
+                    )
+                )
+            )
+            val tone = if (cfg.tone >= 0) pal.all[cfg.tone % pal.all.size] else Color.White
+            val sp = when (cfg.size) { "s" -> 13.sp; "l" -> 30.sp; else -> 19.sp }
+            Box(
+                Modifier.fillMaxSize().padding(14.dp),
+                contentAlignment = when (cfg.pos) {
+                    0 -> Alignment.TopStart; 1 -> Alignment.TopCenter; 2 -> Alignment.TopEnd
+                    3 -> Alignment.CenterStart; 4 -> Alignment.Center; 5 -> Alignment.CenterEnd
+                    6 -> Alignment.BottomStart; 7 -> Alignment.BottomCenter; else -> Alignment.BottomEnd
+                },
+            ) {
+                BasicText(
+                    cfg.text,
+                    style = display(sp, tone, 0.em, 1.1f).copy(
+                        textAlign = when (col) { 0 -> androidx.compose.ui.text.style.TextAlign.Start; 1 -> androidx.compose.ui.text.style.TextAlign.Center; else -> androidx.compose.ui.text.style.TextAlign.End },
+                    ),
+                    maxLines = 8, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -775,10 +810,13 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                                 Spacer(Modifier.width(4.dp))
                                 BasicText("FOCUSED TODAY", style = label(fg, 10.sp, bold = true))
                             }
-                        } else BasicText(if (today > 0) "${mins(today)} FOCUSED TODAY" else "NOT STARTED TODAY", style = label(fg.copy(alpha = 0.8f), 10.sp, bold = true), maxLines = 1)
+                        } else {
+                            BasicText(if (today > 0) "${mins(today)} FOCUSED TODAY" else "NOT STARTED TODAY", style = label(fg.copy(alpha = 0.8f), 10.sp, bold = true), maxLines = 1)
+                        }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val fm = state.prefs.focusMinutes.coerceIn(1, 480)
+                        val chips = h == 2 && w >= 3
                         fun nudge(dir: Int) { state.prefs.focusMinutes = stepMinutes(fm, dir) }
                         // Set any length right here: hold + or - to run through the minutes.
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -788,8 +826,21 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                                 BasicText(" MIN", style = label(fg.copy(alpha = 0.7f), 10.sp, bold = true), maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
                             }
                             StepBtn("plus", fg, fill, 38.dp) { nudge(1) }
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
+                            if (!chips) Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
                                 Glyph("play", fill, 20.dp, 2f, filled = true)
+                            }
+                        }
+                        // Large (two rows, three or more wide): the Timer's presets with the play button beside them.
+                        if (chips) {
+                            val base = if (w >= 4) listOf(15, 25, 45, 60) else listOf(15, 25, 45)
+                            val shown = if (fm in base) base else (base.drop(1) + fm).sorted()
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    shown.forEach { m -> Btn("${m}m", Modifier.weight(1f).height(34.dp), solid = m == fm) { state.prefs.focusMinutes = m } }
+                                }
+                                Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
+                                    Glyph("play", fill, 16.dp, 2f, filled = true)
+                                }
                             }
                         }
                         if (h >= 3)                         Row(Modifier.fillMaxWidth().height(50.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -1,6 +1,7 @@
 package app.koma.launcher.ui
 
 import app.koma.launcher.data.Words
+import app.koma.launcher.data.PhotoArg
 import app.koma.launcher.data.MusicArg
 import app.koma.launcher.data.ClockArg
 import android.Manifest
@@ -87,6 +88,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.toArgb
@@ -138,6 +140,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
             val t = state.findTile(id)
             // A clock keeps its photo beside its style; every other tile keeps just the photo.
             if (t != null && t.kind == Kind.CLOCK) state.setArg(id, ClockArg.set(t.arg, image = uri.toString()))
+            else if (t != null && t.kind == Kind.PHOTO) state.setArg(id, PhotoArg.encode(PhotoArg.parse(t.arg).copy(uri = uri.toString())))
             else state.setArg(id, uri.toString())
         }
     }
@@ -253,7 +256,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
         // The drawer shows the live wallpaper behind it whatever the ground setting is.
         state.screen == Screen.Drawer || state.screen == Screen.Search -> Color.Transparent
         // Glass tiles need the wallpaper behind them, so a solid ground becomes the clear wallpaper.
-        state.prefs.ground == 0 && state.prefs.tileStyle != "solid" -> Color.Black.copy(alpha = 0.22f)
+        state.prefs.ground == 0 && (state.prefs.tileStyle == "glass" || state.prefs.tileStyle == "tint") -> Color.Black.copy(alpha = 0.22f)
         state.prefs.ground == 0 -> pal.ground
         state.prefs.ground == 1 -> pal.ground.copy(alpha = 0.78f)
         else -> Color.Black.copy(alpha = 0.22f)
@@ -301,6 +304,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
                 if (state.showPicker) PickerSheet(state)
                 state.dockPick?.let { if (state.screen == Screen.Home) DockSheet(state, it) }
                 if (state.showGrid && state.edit) GridSheet(state)
+                if (state.showStyles && state.edit) TileStyleSheet(state)
                 if (state.showWidgets) WidgetChooser(state)
                 val free = !state.edit && state.sheetId == null && !state.showPicker && !state.showWidgets
                 if ((state.screen == Screen.Home && free) || (state.screen == Screen.Drawer && state.openFolderId == null)) EdgeStrips(state)
@@ -477,6 +481,20 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                             onLongPress = { state.homeGestures()["long"]?.let { runGesture(state, it) } },
                         )
                     }
+                }
+                // Scrolled content used to end in a hard line at the status bar. Where more is hidden past an edge, it now fades out there.
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val f = 28.dp.toPx().coerceAtMost(size.height / 4f)
+                    if (!edit && scroll.value > 0) drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = f),
+                        size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                    if (!edit && scroll.value < scroll.maxValue) drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - f, endY = size.height),
+                        topLeft = Offset(0f, size.height - f), size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
                 }
                 .verticalScroll(scroll, enabled = dragId == null)
                 .padding(horizontal = 6.dp)
@@ -818,7 +836,8 @@ private fun TileFrame(
     }
     val look = state.prefs.tileStyle
     val glass = look == "glass"
-    val frosted = look != "solid"
+    val frosted = look == "glass" || look == "tint"
+    val material = isMaterial(look)
     val lk = tileLook(state, tile)
 
     val click: () -> Unit = { onTileClick(state, ctx, tile) }
@@ -837,6 +856,7 @@ private fun TileFrame(
                 translationX = swipeX.value
                 translationY = swipeY.value
             }
+            .then(if (material) Modifier.tileTexture(look, tile.id.hashCode(), lk.fill.luminance() < 0.35f, lk.base) else Modifier)
             .then(if (frosted) Modifier.border(1.dp, if (glass) pal.onGround.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.3f), TileShape) else Modifier)
             .then(if (selected) Modifier.border(3.dp, pal.onGround, TileShape) else Modifier)
             .then(
@@ -988,6 +1008,20 @@ private fun SpaceFrame(state: HomeState, tile: Tile, edit: Boolean, selected: Bo
 
 internal class TileLook(val base: Color, val fill: Color, val ink: Color)
 
+/** A surface in the current tile style: its fill, its texture (metal, wood, denim...) and its frosted edge. For strips and buttons outside the grid. */
+@Composable
+internal fun Modifier.tileSurface(state: HomeState, lk: TileLook, shape: androidx.compose.ui.graphics.Shape, seed: Int): Modifier {
+    val look = state.prefs.tileStyle
+    val glass = look == "glass"
+    return this.clip(shape).background(lk.fill)
+        .then(if (isMaterial(look)) Modifier.tileTexture(look, seed, lk.fill.luminance() < 0.35f, lk.base, shape) else Modifier)
+        .then(if (glass || look == "tint") Modifier.border(1.dp, if (glass) state.palette.onGround.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.3f), shape) else Modifier)
+}
+
+/** The look of a dock part. Plain solid tiles keep the quiet grey the dock has always had (null); every other style themes it. */
+internal fun dockLook(state: HomeState, id: String, slot: Int): TileLook? =
+    if (state.prefs.tileStyle == "solid") null else tileLook(state, Tile(id, Kind.SEARCH, 1, 1), slot)
+
 /** The automatic colour slot of component [i] in a stack: neighbours get different colours instead of one shared one. */
 internal fun stackSlot(stack: Tile, i: Int) = abs(stack.id.hashCode()) % 97 + i
 
@@ -998,6 +1032,11 @@ internal fun tileLook(state: HomeState, tile: Tile, slot: Int = -1): TileLook {
     val base = if (tile.color >= 0) pal.all[tile.color % pal.all.size]
     else if (slot >= 0) pal.tiles[slot % pal.tiles.size]
     else pal.tiles[abs(tile.kind.ordinal * 7 + tile.arg.hashCode()) % pal.tiles.size]
+    // Metal and wood: a material for each tile, picked the way its colour would be, tinted only by a colour the person chose.
+    if (isMaterial(look)) {
+        val pick = if (slot >= 0) slot else abs(tile.kind.ordinal * 7 + tile.arg.hashCode())
+        return materialLook(look, pick, base, state.dark)
+    }
     // Glass: the same frosted look as the drawer panel. Tint: the tile's own colour, frosted and see-through.
     val fill = when (look) {
         "glass" -> pal.ground.copy(alpha = 0.58f)
@@ -1090,7 +1129,7 @@ internal fun TileBody(
             state.noteOpenId = id
             state.open(Screen.Notes)
         }
-        Kind.PHOTO -> PhotoTile(fill, ink, tile.arg)
+        Kind.PHOTO -> PhotoTile(fill, ink, PhotoArg.parse(tile.arg), pal)
         Kind.SCREENTIME -> ScreenTimeTile(state, tile.w, tile.h, fill, ink, state.usageGranted)
         Kind.BLUETOOTH -> BluetoothTile(tile.w, tile.h, fill, ink, state.btGranted, state.prefs.btIcon)
         Kind.COUNTDOWN -> CountdownTile(tile.w, tile.h, fill, ink, tile.arg)
@@ -1129,7 +1168,8 @@ private fun StackTile(state: HomeState, ctx: Context, tile: Tile, edit: Boolean)
     if (n == 0) return
     val horizontal = tile.label == "h"
     androidx.compose.runtime.key(tile.id, n, horizontal) {
-        val first = (1 shl 30) - (1 shl 30) % n + (state.stackIndex[tile.id] ?: 0).coerceIn(0, n - 1)
+        // Only the starting page: read without watching, or every settle would redraw the whole stack just as the next swipe begins.
+        val first = (1 shl 30) - (1 shl 30) % n + androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { state.stackIndex[tile.id] ?: 0 }.coerceIn(0, n - 1)
         val ps = androidx.compose.foundation.pager.rememberPagerState(initialPage = first) { Int.MAX_VALUE }
         LaunchedEffect(ps) {
             androidx.compose.runtime.snapshotFlow { ps.settledPage % n }.collect { state.stackIndex[tile.id] = it }
@@ -1199,9 +1239,13 @@ private fun StackTile(state: HomeState, ctx: Context, tile: Tile, edit: Boolean)
         }
         // A component with its own list (Reminders, Calendar...) eats the swipe along the stack's direction. When that list
         // is at its end, or can't scroll, the leftover moves the stack instead, so the stack can still be swiped.
+        val act = remember { BooleanArray(1) }
+        val gen = remember { IntArray(1) }
         val handOff = remember(ps, horizontal) {
             object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                var active = false
+                var active: Boolean
+                    get() = act[0]
+                    set(v) { act[0] = v }
                 private fun axis(o: androidx.compose.ui.geometry.Offset) = if (horizontal) o.x else o.y
                 override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
                     if (!active || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
@@ -1267,7 +1311,26 @@ private fun StackTile(state: HomeState, ctx: Context, tile: Tile, edit: Boolean)
                 move(d)
             }
         }
-        Box(Modifier.fillMaxSize().clip(TileShape).nestedScroll(handOff).then(dragger)) {
+        // If a hand-off swipe ends without the list ever reporting a fling (a cancelled touch), the stack would stay in
+        // "dragging" mode and steal the list's next swipe. Once every finger is up, settle it.
+        val watch = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                gen[0]++
+                do {
+                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                } while (e.changes.any { it.pressed })
+                val g = gen[0]
+                scope.launch {
+                    kotlinx.coroutines.delay(150)
+                    if (act[0] && gen[0] == g) {
+                        act[0] = false
+                        end()
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().clip(TileShape).then(watch).nestedScroll(handOff).then(dragger)) {
             if (horizontal) {
                 androidx.compose.foundation.pager.HorizontalPager(
                     state = ps,
@@ -1337,7 +1400,7 @@ internal fun onTileClick(state: HomeState, ctx: Context, tile: Tile) {
     when (tile.kind) {
         Kind.APP -> if (tile.arg.isBlank()) state.openDrawer(pickFor = Pick("assign", tile.id)) else state.launch(tile.arg)
         Kind.GROUP -> if (tile.arg.isBlank()) state.openDrawer(pickFor = Pick("group", tile.id))
-        Kind.PHOTO -> if (tile.arg.isBlank()) state.photoRequest = tile.id
+        Kind.PHOTO -> if (PhotoArg.parse(tile.arg).uri.isBlank()) state.photoRequest = tile.id
         Kind.ALL -> state.openDrawer()
         Kind.SEARCH -> state.openSearch()
         Kind.CALENDAR -> if (!state.calendarGranted) state.request(Manifest.permission.READ_CALENDAR) else openCalendar(ctx)
@@ -1363,7 +1426,7 @@ internal fun onTileClick(state: HomeState, ctx: Context, tile: Tile) {
         Kind.STACK -> {
             val kids = tile.children()
             val c = kids.getOrNull((state.stackIndex[tile.id] ?: 0).coerceIn(0, (kids.size - 1).coerceAtLeast(0)))
-            val needsPick = c != null && c.arg.isBlank() && (c.kind == Kind.APP || c.kind == Kind.GROUP || c.kind == Kind.PHOTO)
+            val needsPick = c != null && (if (c.kind == Kind.PHOTO) PhotoArg.parse(c.arg).uri.isBlank() else c.arg.isBlank()) && (c.kind == Kind.APP || c.kind == Kind.GROUP || c.kind == Kind.PHOTO)
             if (c != null && !needsPick) onTileClick(state, ctx, c)
         }
         else -> Unit

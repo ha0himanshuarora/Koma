@@ -192,6 +192,17 @@ object FocusEngine {
         return pkg in a.allowed || pkg in base
     }
 
+    private val launchable = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * True for a package that has a screen of its own in the app drawer. Fingerprint and face prompts, system dialogs and
+     * other helper windows belong to packages that do not, so a window from one of them is never a reason to close an app.
+     */
+    fun isRealApp(ctx: Context, pkg: String): Boolean =
+        launchable.getOrPut(pkg) {
+            try { ctx.packageManager.getLaunchIntentForPackage(pkg) != null } catch (e: Exception) { true }
+        }
+
     fun isSession(now: Long = System.currentTimeMillis()) = sessionUntil > now
 
     /** Records finished runs for the stats tab and clears an expired quick session. Call whenever state is refreshed. */
@@ -350,6 +361,8 @@ class KomaFocusService : AccessibilityService() {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (!FocusEngine.allows(pkg)) {
+            // A fingerprint prompt or other system helper window over an allowed app: leave the app alone.
+            if (!FocusEngine.isRealApp(this, pkg)) return
             stopTimer()
             performGlobalAction(GLOBAL_ACTION_HOME)
             return

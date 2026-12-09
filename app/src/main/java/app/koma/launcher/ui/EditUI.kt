@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,19 +97,8 @@ fun EditBar(state: HomeState) {
             }
             if (sel != null) {
                 Pill("OPTIONS", pal.onGround, pal.ground, Modifier.tourTarget("edit_options"), height = 40) { state.sheetId = sel.id }
-                // Remove is the X on the tile itself (and in Options). This swatch is the tile's colour: tap to try the next one.
-                // In a stack it follows the component showing right now, so swipe to another and it colours that one.
-                val inStack = sel.kind == Kind.STACK
-                val target = if (inStack) sel.children().let { k -> k.getOrNull((state.stackIndex[sel.id] ?: 0).coerceIn(0, (k.size - 1).coerceAtLeast(0))) } else sel
-                if (target != null && target.kind != Kind.ALL) {
-                    val n = pal.all.size
-                    val cur = if (target.color >= 0) target.color % n else -1
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(if (cur >= 0) pal.all[cur] else pal.tiles[0])
-                            .border(2.dp, pal.onGround.copy(alpha = 0.8f), CircleShape)
-                            .clickable { if (inStack) state.recolorChild(sel.id, target.id, (cur + 1) % n) else state.recolor(sel.id, (cur + 1) % n) },
-                    )
-                }
+                // Remove is the X on the tile itself (and in Options). A tile's colour is in its Options; this opens the tile style.
+                BarIcon("widget", 40) { state.sheetId = null; state.showStyles = true }
             }
             Spacer(Modifier.weight(1f))
             val ic = if (sel != null) 36 else 40
@@ -119,6 +111,38 @@ fun EditBar(state: HomeState) {
                 state.finishEdit()
                 state.open(Screen.Settings)
             }
+        }
+    }
+}
+
+/** Tile style, from the edit bar: how every tile is made, from plain colour to metal, wood and more. Stepped one at a time, like the date stepper in Stats. */
+@Composable
+fun TileStyleSheet(state: HomeState) {
+    val pal = state.palette
+    val prefs = state.prefs
+    val close = { state.showStyles = false }
+    Sheet(onDismiss = close, header = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                BasicText("TILE STYLE", style = dispStyle(pal.onGround, 22))
+                BasicText("STEP THROUGH THE STYLES", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 10))
+            }
+            Pill("DONE", pal.tiles[0], pal.ink, height = 36, onClick = close)
+        }
+    }) {
+        // One line, like the date stepper in Stats: back, the style's name, forward. The tiles behind change as you step.
+        val at = TILE_STYLES.indexOfFirst { it.first == prefs.tileStyle }.coerceAtLeast(0)
+        val step = { d: Int -> prefs.tileStyle = TILE_STYLES[(at + d + TILE_STYLES.size) % TILE_STYLES.size].first }
+        val shape = RoundedCornerShape(40.dp)
+        val line = pal.onGround.copy(alpha = 0.28f)
+        Row(Modifier.fillMaxWidth().height(64.dp).clip(shape).border(1.dp, line, shape)) {
+            Box(Modifier.weight(1f).fillMaxHeight().clickable { step(-1) }, contentAlignment = Alignment.Center) { Glyph("back", pal.onGround, 24.dp, 2.4f) }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+            Box(Modifier.weight(2.5f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                BasicText(TILE_STYLES[at].second, style = bodyStyle(pal.onGround, 18, medium = true), maxLines = 1)
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+            Box(Modifier.weight(1f).fillMaxHeight().clickable { step(1) }, contentAlignment = Alignment.Center) { Glyph("chev", pal.onGround, 24.dp, 2.4f) }
         }
     }
 }
@@ -264,7 +288,10 @@ private fun KindOptions(state: HomeState, tile: Tile) {
             }
             Group("LOOK") {
                 ChipRow(listOf("bold" to "BOLD", "light" to "LIGHT", "serif" to "SERIF", "display" to "SOFT"), c.style, title = "Style") { save(c.copy(style = it)) }
-                ChipRow(listOf("auto" to "AUTOMATIC", "stack" to "ONE LETTER PER LINE", "across" to "ALL ON ONE LINE"), c.layout, title = "Direction") { save(c.copy(layout = it)) }
+                ChipRow(listOf(
+                    "auto" to "AUTOMATIC", "across" to "ALL ON ONE LINE", "stack" to "ONE LETTER PER LINE", "words" to "ONE WORD PER LINE",
+                    "up" to "SIDEWAYS, READS UP", "down" to "SIDEWAYS, READS DOWN", "flip" to "UPSIDE DOWN",
+                ), c.layout, title = "Direction") { save(c.copy(layout = it)) }
                 ColourRow(c.tone, "Text colour") { save(c.copy(tone = it)) }
                 SwitchRow("Capital letters", "", c.caps) { save(c.copy(caps = it)) }
                 SwitchRow("Faded", "A softer, quieter word", c.faded) { save(c.copy(faded = it)) }
@@ -345,11 +372,35 @@ private fun KindOptions(state: HomeState, tile: Tile) {
                 }
             }
         }
-        Kind.PHOTO -> Group("PHOTO") {
-            ListRow("Photo", "Choose from your gallery", onClick = {
-                state.sheetId = null
-                state.photoRequest = tile.id
-            })
+        Kind.PHOTO -> {
+            val c = app.koma.launcher.data.PhotoArg.parse(tile.arg)
+            fun save(n: app.koma.launcher.data.PhotoCfg) = state.setArg(tile.id, app.koma.launcher.data.PhotoArg.encode(n))
+            Group("PHOTO") {
+                ListRow("Photo", "Choose from your gallery", onClick = {
+                    state.sheetId = null
+                    state.photoRequest = tile.id
+                })
+            }
+            Group("TEXT", hint = "A word or a quote on the picture. Leave it empty for just the photo.") {
+                GroupPad {
+                    Field(
+                        value = c.text,
+                        onChange = { save(c.copy(text = it.take(120))) },
+                        hint = "A quote, a name, anything",
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
+                    )
+                }
+                if (c.text.isNotBlank()) {
+                    ChipRow(listOf("s" to "SMALL", "m" to "MEDIUM", "l" to "LARGE"), c.size, title = "Size") { save(c.copy(size = it)) }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicText("Position", style = bodyStyle(pal.onGround, 16, medium = true), modifier = Modifier.weight(1f))
+                        PositionGrid(c.pos) { save(c.copy(pos = it)) }
+                    }
+                    ColourRow(c.tone, "Text colour") { save(c.copy(tone = it)) }
+                    SwitchRow("Shade behind text", "Keeps it readable on any photo", c.shade) { save(c.copy(shade = it)) }
+                }
+            }
         }
         else -> Unit
     }
@@ -651,5 +702,28 @@ private fun StackSection(state: HomeState, tile: Tile) {
             ListRow("Move to home screen", "Take it out of the stack as its own tile", onClick = { state.extractFromStack(tile.id, open.id) })
         }
         KindOptions(state, open)
+    }
+}
+
+
+/** Nine dots for a place on the tile: top, middle or bottom, left, centre or right. */
+@Composable
+private fun PositionGrid(selected: Int, onPick: (Int) -> Unit) {
+    val pal = LocalPalette.current
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        for (r in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (cI in 0..2) {
+                val i = r * 3 + cI
+                Box(Modifier.size(30.dp).clickable { onPick(i) }, contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(if (i == selected) 14.dp else 8.dp).clip(CircleShape)
+                            .background(if (i == selected) pal.tiles[0] else pal.onGround.copy(alpha = 0.3f)),
+                    )
+                }
+            }
+        }
     }
 }

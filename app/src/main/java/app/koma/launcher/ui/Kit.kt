@@ -353,11 +353,16 @@ class HeaderCollapse {
     internal var height = 0f
     private var pos by androidx.compose.runtime.mutableFloatStateOf(0f)
     internal val offset: Float get() = -pos.coerceAtMost(height)
-    fun reset() { pos = 0f }
+    /** True while the content is being scrolled down: the floating bottom pill slides away, and returns on any scroll up. */
+    var navHidden by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    fun reset() { pos = 0f; navHidden = false }
     val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         // How far the content has scrolled, counted from what it really used. Anything left over at the top means it is back there.
         override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
             pos = if (available.y > 0f) 0f else (pos - consumed.y).coerceAtLeast(0f)
+            if (consumed.y < -1f && pos > 0f) navHidden = true
+            else if (consumed.y > 1f || available.y > 0f || pos <= 0f) navHidden = false
             return androidx.compose.ui.geometry.Offset.Zero
         }
     }
@@ -365,6 +370,17 @@ class HeaderCollapse {
 
 @Composable
 fun rememberHeaderCollapse(): HeaderCollapse = remember { HeaderCollapse() }
+
+/** The page's scroll tracker, for the bottom pill (and anything sitting on it) to hide with. Null where nothing scrolls. */
+val LocalNavCollapse = androidx.compose.runtime.compositionLocalOf<HeaderCollapse?> { null }
+
+/** 0 when the bottom pill is showing, 1 when scrolling has tucked it away. Eased, so everything that uses it moves together. */
+@Composable
+fun navHideFraction(hc: HeaderCollapse? = LocalNavCollapse.current): Float {
+    val hidden = hc?.navHidden == true
+    val f by androidx.compose.animation.core.animateFloatAsState(if (hidden) 1f else 0f, androidx.compose.animation.core.tween(220), label = "navHide")
+    return f
+}
 
 /** The room the floating buttons take at the top of a page. A scrolling list starts its first item below it. */
 val LocalHeaderInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
@@ -582,15 +598,19 @@ fun PillNav(items: List<Pair<String, String>>, selected: Int, modifier: Modifier
         }
         return
     }
+    val hide = navHideFraction()
     Row(
-        modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(CircleShape).background(surfaceColor(0.1f)).padding(6.dp),
+        modifier.graphicsLayer {
+            translationY = hide * (size.height + 24.dp.toPx())
+            alpha = 1f - hide
+        }.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(CircleShape).background(surfaceColor(0.1f)).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items.forEachIndexed { i, (glyph, name) ->
             val on = i == selected
             Row(
                 Modifier.weight(if (on) 2.3f else 1f).height(52.dp).clip(CircleShape)
-                    .background(if (on) pal.tiles[0] else Color.Transparent).clickable { onSelect(i) },
+                    .background(if (on) pal.tiles[0] else Color.Transparent).clickable(enabled = hide < 0.5f) { onSelect(i) },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 Glyph(glyph, if (on) pal.ink else pal.onGround.copy(alpha = 0.55f), 22.dp, 1.8f)
@@ -621,16 +641,19 @@ fun AppPage(
     var inset by remember { mutableStateOf(66.dp) }
     var footer by remember { mutableStateOf(80.dp) }
     val bottomBar = !land && nav != null
+    // The room under the content follows the pill: it shrinks as the pill tucks away and grows back with it.
+    val footerNow = footer * (1f - navHideFraction(hc))
+    androidx.compose.runtime.CompositionLocalProvider(LocalNavCollapse provides hc) {
     Row(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 12.dp).nestedScroll(hc.connection)) {
         if (land && nav != null) {
             nav()
             Spacer(Modifier.width(12.dp))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides inset, LocalFooterInset provides (if (bottomBar) footer else 0.dp)) {
-                Column(Modifier.fillMaxSize().padding(top = if (floating) 0.dp else inset, bottom = if (bottomBar && !floating) footer else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides inset, LocalFooterInset provides (if (bottomBar) footerNow else 0.dp)) {
+                Column(Modifier.fillMaxSize().padding(top = if (floating) 0.dp else inset, bottom = if (bottomBar && !floating) footerNow else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
             }
-            EdgeFades(inset, if (bottomBar) footer else 0.dp)
+            EdgeFades(inset, if (bottomBar) footerNow else 0.dp)
             Row(Modifier.align(Alignment.TopStart).onSizeChanged { inset = with(density) { it.height.toDp() } }.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleBtn("back", onClick = onBack)
                 Column(Modifier.weight(1f).collapsible(hc).padding(start = 14.dp)) {
@@ -641,6 +664,7 @@ fun AppPage(
             }
             if (bottomBar) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { footer = with(density) { it.height.toDp() } }) { nav?.invoke() }
         }
+    }
     }
 }
 

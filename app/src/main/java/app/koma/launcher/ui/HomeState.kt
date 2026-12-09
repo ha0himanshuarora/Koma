@@ -282,6 +282,7 @@ class HomeState(private val context: Context) {
     private val removedWidgets = HashSet<Int>()
     var showPicker by mutableStateOf(false)
     var showGrid by mutableStateOf(false)
+    var showStyles by mutableStateOf(false)
     /** When set, the next component added goes into this tile's stack instead of onto the grid. */
     var stackTarget by mutableStateOf<String?>(null)
 
@@ -768,6 +769,7 @@ class HomeState(private val context: Context) {
     /** Keeps the changes. */
     fun finishEdit() {
         showGrid = false
+        showStyles = false
         removedWidgets.forEach { widgets.delete(it) }
         removedWidgets.clear()
         editSnapshot = null
@@ -779,6 +781,7 @@ class HomeState(private val context: Context) {
     /** Throws the changes away and restores the layout from when edit mode started. */
     fun cancelEdit() {
         showGrid = false
+        showStyles = false
         editSnapshot?.let {
             tiles = it
             save()

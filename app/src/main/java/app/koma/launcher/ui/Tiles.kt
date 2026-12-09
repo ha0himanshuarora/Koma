@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.drawWithContent
@@ -996,7 +997,7 @@ internal fun OutlineFit(
 }
 
 /** True when a picture is mostly light, so dark text reads better on it. */
-private fun isLightImage(img: ImageBitmap): Boolean {
+internal fun isLightImage(img: ImageBitmap): Boolean {
     val small = android.graphics.Bitmap.createScaledBitmap(img.asAndroidBitmap(), 16, 16, true)
     var sum = 0.0
     for (y in 0 until 16) for (x in 0 until 16) sum += Color(small.getPixel(x, y)).luminance()
@@ -1075,6 +1076,16 @@ internal fun kanjiInk(fill: Color, soft: Color, ink: Color): Color {
 
 private fun isCjk(c: Char) = c.code in 0x3040..0x30FF || c.code in 0x3400..0x9FFF || c.code in 0xAC00..0xD7AF
 
+/** Turns a box by a quarter or half turn and swaps its width and height, so the content fits the tile after turning. */
+private fun Modifier.turned(deg: Float): Modifier = when (deg) {
+    0f -> this
+    180f -> this.graphicsLayer { rotationZ = 180f }
+    else -> this.layout { m, c ->
+        val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxHeight, c.maxWidth))
+        layout(c.maxWidth, c.maxHeight) { p.placeWithLayer((c.maxWidth - p.width) / 2, (c.maxHeight - p.height) / 2) { rotationZ = deg } }
+    }
+}
+
 /** A big word in the tile, centred. Your own words, today's weekday, or a greeting that changes every hour. */
 @Composable
 fun KanjiTile(bg: Color, fg: Color, cfg: app.koma.launcher.data.WordsCfg) {
@@ -1087,10 +1098,14 @@ fun KanjiTile(bg: Color, fg: Color, cfg: app.koma.launcher.data.WordsCfg) {
     if (cfg.caps) text = text.uppercase()
     val stacked = when (cfg.layout) {
         "stack" -> text.length <= 8
-        "across" -> false
+        "across", "words", "up", "down", "flip" -> false
         else -> text.length <= 4 && text.all { isCjk(it) }
     }
-    val shown = if (stacked) text.toList().joinToString("\n") else text
+    // "words": one word per line. "up", "down" and "flip" turn the whole word a quarter or half turn.
+    val perWord = cfg.layout == "words"
+    val turn = when (cfg.layout) { "up" -> -90f; "down" -> 90f; "flip" -> 180f; else -> 0f }
+    val shown = if (stacked) text.toList().joinToString("\n") else if (perWord) text.trim().split(Regex("\\s+")).joinToString("\n") else text
+    val rows = if (stacked) text.length else if (perWord) shown.count { it == '\n' } + 1 else 1
     val style = TextStyle(
         fontFamily = when (cfg.style) {
             "light" -> Fonts.Thin
@@ -1109,7 +1124,7 @@ fun KanjiTile(bg: Color, fg: Color, cfg: app.koma.launcher.data.WordsCfg) {
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
     )
     Box(Modifier.fillMaxSize().clip(TileShape).background(bg).padding(10.dp), contentAlignment = Alignment.Center) {
-        FitText(AnnotatedString(shown), style, Modifier.fillMaxSize(), lines = if (stacked) text.length else 1, align = Alignment.Center)
+        FitText(AnnotatedString(shown), style, Modifier.fillMaxSize().turned(turn), lines = rows, align = Alignment.Center)
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -285,8 +286,10 @@ private fun RowScope.HoldStep(dir: Int, minutes: Int, setMinutes: (Int) -> Unit)
 
 /** A horizontal ruler for a length of time. Drag left for longer, right for shorter. Stops at both ends. */
 @Composable
-internal fun DurationRuler(value: Int, onChange: (Int) -> Unit, modifier: Modifier, lo: Int = 1, hi: Int = 480, step: Int = 1) {
+internal fun DurationRuler(value: Int, onChange: (Int) -> Unit, modifier: Modifier, lo: Int = 1, hi: Int = 480, step: Int = 1, tick: Color? = null, mark: Color? = null) {
     val pal = LocalPalette.current
+    val tickC = tick ?: pal.onGround
+    val markC = mark ?: pal.tiles[0]
     val gap = with(LocalDensity.current) { 10.dp.toPx() }
     var acc by remember { mutableFloatStateOf(0f) }
     val cur by rememberUpdatedState(value)
@@ -313,9 +316,9 @@ internal fun DurationRuler(value: Int, onChange: (Int) -> Unit, modifier: Modifi
             if (x < 6.dp.toPx() || x > size.width - 6.dp.toPx()) continue
             val hour = v % 60 == 0
             val half = size.height * (if (hour) 0.34f else if (v % 10 == 0) 0.24f else 0.15f)
-            drawLine(pal.onGround.copy(alpha = if (hour) 0.55f else 0.25f), Offset(x, size.height / 2 - half), Offset(x, size.height / 2 + half), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(tickC.copy(alpha = if (hour) 0.55f else 0.25f), Offset(x, size.height / 2 - half), Offset(x, size.height / 2 + half), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
         }
-        drawLine(pal.tiles[0], Offset(cx, 4.dp.toPx()), Offset(cx, size.height - 4.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(markC, Offset(cx, 4.dp.toPx()), Offset(cx, size.height - 4.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
     }
 }
 
@@ -475,17 +478,18 @@ fun FocusScreen(state: HomeState, embedded: Boolean = false) {
     if (embedded) {
         // Inside the Clock app: the sub-tabs scroll with the page, and the slide-to-start floats just above the Clock pill.
         val footer = LocalFooterInset.current
-        val slideSpace = if (tab == 0) 84.dp else 0.dp
+        val slideSpace = if (tab == 0) 92.dp else 0.dp
         Box(Modifier.fillMaxSize()) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = footer + slideSpace),
+                // The Session page is one screen: its timer card flexes to fit. The other pages scroll.
+                Modifier.fillMaxSize().then(if (tab == 0) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(bottom = footer + slideSpace),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 HeaderSpace()
                 SubTabs(tab) { tab = it }
                 if (tab == 0 || tab == 1) GuardNotice(state)
                 when (tab) {
-                    0 -> TimerTab(state, bags, idx, { pickBag(it) }, minutes) { setMin(it) }
+                    0 -> TimerTab(state, bags, idx, { pickBag(it) }, minutes, { setMin(it) }, flex = true)
                     1 -> BagsTab(
                         state, bags, idx, { pickBag(it) }, { editingBag = it },
                         { editingBag = Bag(UUID.randomUUID().toString(), "New bag", emptyList()) },
@@ -515,7 +519,7 @@ fun FocusScreen(state: HomeState, embedded: Boolean = false) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tab == 0 || tab == 1) GuardNotice(state)
             when (tab) {
-                0 -> TimerTab(state, bags, idx, { pickBag(it) }, minutes) { setMin(it) }
+                0 -> TimerTab(state, bags, idx, { pickBag(it) }, minutes, { setMin(it) })
                 1 -> BagsTab(
                     state, bags, idx, { pickBag(it) }, { editingBag = it },
                     { editingBag = Bag(UUID.randomUUID().toString(), "New bag", emptyList()) },
@@ -723,7 +727,7 @@ internal fun PresetCard(big: String, unit: String, selected: Boolean, modifier: 
 }
 
 @Composable
-private fun TimerTab(state: HomeState, bags: List<Bag>, bagIdx: Int, onBag: (Int) -> Unit, minutes: Int, setMinutes: (Int) -> Unit) {
+private fun ColumnScope.TimerTab(state: HomeState, bags: List<Bag>, bagIdx: Int, onBag: (Int) -> Unit, minutes: Int, setMinutes: (Int) -> Unit, flex: Boolean = false) {
     val pal = state.palette
     val bag = bags.getOrNull(bagIdx)
     val now by rememberNow()
@@ -731,13 +735,14 @@ private fun TimerTab(state: HomeState, bags: List<Bag>, bagIdx: Int, onBag: (Int
     val ends = now.plusMinutes(minutes.toLong()).format(DateTimeFormatter.ofPattern(TimeFmt.pattern(), Locale.getDefault())).uppercase()
 
     // 1. How long: the big digits, when it ends, and the ruler with its minus and plus, all in one card.
-    Column(Modifier.fillMaxWidth().clip(Big).background(cardBg())) {
-        Box(Modifier.fillMaxWidth().height(172.dp)) {
-            BlockText(hhmm(minutes), pal.onGround, Modifier.fillMaxSize().padding(start = 26.dp, top = 50.dp, end = 26.dp, bottom = 24.dp))
+    // Inside the Clock app the card takes whatever height the screen has left, so the whole page fits without scrolling.
+    Column(Modifier.fillMaxWidth().then(if (flex) Modifier.weight(1f) else Modifier).clip(Big).background(cardBg())) {
+        Box(Modifier.fillMaxWidth().then(if (flex) Modifier.weight(1f) else Modifier.height(172.dp))) {
+            BlockText(hhmm(minutes), pal.onGround, Modifier.fillMaxSize().padding(start = 26.dp, top = if (flex) 44.dp else 50.dp, end = 26.dp, bottom = if (flex) 14.dp else 24.dp))
             BasicText("SESSION", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
             BasicText("ENDS $ends", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
         }
-        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(if (flex) 56.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
             HoldStep(-1, minutes, setMinutes)
             DurationRuler(minutes, setMinutes, Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp))
             HoldStep(1, minutes, setMinutes)
@@ -1406,6 +1411,11 @@ private fun StatsTab(state: HomeState) {
         }
     }
     Row(Modifier.fillMaxWidth().height(252.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatsDial(
+            b.values, sel, slotLabel(mode, ref, sel, locale, short = true),
+            if (selVal == 0) "0" else minText(selVal), { picked = it },
+            Modifier.weight(1f).fillMaxHeight().clip(Big).background(surfaceColor(0.05f)),
+        )
         Column(Modifier.width(90.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Day", "Week", "Month", "Year").forEachIndexed { i, l ->
                 val on = i == mode
@@ -1415,11 +1425,6 @@ private fun StatsTab(state: HomeState) {
                 ) { BasicText(l, style = bodyStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.85f), 18, medium = true)) }
             }
         }
-        StatsDial(
-            b.values, sel, slotLabel(mode, ref, sel, locale, short = true),
-            if (selVal == 0) "0" else minText(selVal), { picked = it },
-            Modifier.weight(1f).fillMaxHeight().clip(Big).background(surfaceColor(0.05f)),
-        )
     }
 
     val start = periodStart(mode, ref)

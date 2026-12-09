@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -55,6 +56,21 @@ private fun greeting(hour: Int) = when {
     hour in 12..16 -> "GOOD AFTERNOON"
     hour in 17..20 -> "GOOD EVENING"
     else -> "GOOD NIGHT"
+}
+
+private val hourNames = listOf("TWELVE", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN")
+
+/** The time said in two lines: "QUARTER PAST" over "TWO", or "O'CLOCK" over "TWO". Rounded to the nearest five minutes. */
+private fun timeWords(h: Int, m: Int): Pair<String, String> {
+    var hh = h
+    var mm = ((m + 2) / 5) * 5
+    if (mm == 60) { mm = 0; hh += 1 }
+    val name = hourNames[(if (mm > 30) hh + 1 else hh) % 12]
+    val say = when (mm) {
+        0 -> "O'CLOCK"; 5 -> "FIVE PAST"; 10 -> "TEN PAST"; 15 -> "QUARTER PAST"; 20 -> "TWENTY PAST"; 25 -> "TWENTY FIVE PAST"
+        30 -> "HALF PAST"; 35 -> "TWENTY FIVE TO"; 40 -> "TWENTY TO"; 45 -> "QUARTER TO"; 50 -> "TEN TO"; else -> "FIVE TO"
+    }
+    return say to name
 }
 
 /** True when the home screen is free for a swipe or tap of its own: no edit mode, no sheet, no focus lock. */
@@ -103,29 +119,154 @@ internal fun TodayHeader(state: HomeState, ctx: Context) {
                 ) { _, d -> total += d }
             },
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                // Tapping the clock opens the Clock app, like tapping a clock tile.
-                Row(
-                    Modifier.clickable { if (free(state)) state.openClock(0) },
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+        val prefs = state.prefs
+        val centre = prefs.todayAlign == "centre"
+        val clockH = when (prefs.todaySize) { "s" -> 64.dp; "l" -> 124.dp; else -> 92.dp }
+        val w = weather
+        val mode = prefs.todayWeather
+        val weatherLine = if (w != null) "${w.temp}° " + WeatherRepo.describe(w.code).first.uppercase() else if (granted) "NO DATA" else "LOCATION"
+        // The small line under the clock: date, greeting and, if chosen, the weather, joined by slashes.
+        val line = buildList {
+            if (prefs.todayDate) add(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())).uppercase())
+            if (prefs.todayGreeting) add(greeting(now.hour))
+            if (mode == "line") add(weatherLine)
+        }.joinToString(" / ")
+        val cs = prefs.todayStyle
+        val al = if (centre) Alignment.Center else Alignment.CenterStart
+        val colAlign = if (centre) Alignment.CenterHorizontally else Alignment.Start
+        val tapClock = Modifier.clickable { if (free(state)) state.openClock(0) }
+        // M T W T F S S, today lit: fills the space the big clock leaves.
+        @Composable
+        fun weekStrip() {
+            val today = now.dayOfWeek.value - 1
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                "MTWTFSS".forEachIndexed { d, ch ->
+                    Box(
+                        Modifier.size(22.dp).clip(CircleShape).background(if (d == today) pal.tiles[0] else ink.copy(alpha = 0.1f)),
+                        contentAlignment = Alignment.Center,
+                    ) { BasicText(ch.toString(), style = label(if (d == today) pal.ink else ink.copy(alpha = 0.6f), 9.sp, bold = true)) }
+                }
+            }
+        }
+        // A thin bar for how much of the day has gone.
+        @Composable
+        fun dayBar(mod: Modifier) {
+            val f = (now.hour * 60 + now.minute) / 1440f
+            Box(mod.height(5.dp).clip(CircleShape).background(ink.copy(alpha = 0.15f))) { Box(Modifier.fillMaxWidth(f).height(5.dp).clip(CircleShape).background(pal.tiles[0])) }
+        }
+        @Composable
+        fun clockRow() {
+            when (cs) {
+                // Hours over minutes, tight and big. The minutes take the accent colour and a thin rule runs between them.
+                "stack" -> Row(tapClock.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (centre) Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(12.dp)) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        FitText("%02d".format(if (is24) now.hour else hour), tight(Fonts.Clock, ink, -0.05f, 0.85f), Modifier.width(clockH * 1.3f).height(clockH * 0.72f), align = Alignment.CenterStart)
+                        FitText("%02d".format(now.minute), tight(Fonts.Clock, pal.tiles[0], -0.05f, 0.85f), Modifier.width(clockH * 1.3f).height(clockH * 0.72f), align = Alignment.CenterStart)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.Start) {
+                        BasicText(
+                            (if (!is24) (if (now.hour < 12) "AM" else "PM") else "") + (if (seconds) (if (!is24) "  " else "") + "%02d".format(now.second) else ""),
+                            style = label(pal.tiles[0], 12.sp, bold = true).copy(letterSpacing = 0.14.em), maxLines = 1,
+                        )
+                        BasicText(now.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())).uppercase(), style = display(24.sp, ink, (-0.02).em, 1f), maxLines = 1)
+                        BasicText(now.format(DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())).uppercase(), style = label(ink.copy(alpha = 0.6f), 11.sp).copy(letterSpacing = 0.12.em), maxLines = 1)
+                        dayBar(Modifier.fillMaxWidth())
+                        BasicText("${(now.hour * 60 + now.minute) * 100 / 1440}% OF THE DAY", style = label(ink.copy(alpha = 0.6f), 10.sp, bold = true).copy(letterSpacing = 0.12.em), maxLines = 1)
+                    }
+                }
+                // "Quarter past / two": the time said out loud, the hour huge in the accent colour, the exact time small beside the first line.
+                "words" -> {
+                    val (top, bottom) = timeWords(now.hour, now.minute)
+                    Column(tapClock.fillMaxWidth(), horizontalAlignment = colAlign) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FitText(top, display(20.sp, ink.copy(alpha = 0.85f), (-0.01).em, 1f), Modifier.weight(1f).height(clockH * 0.36f), align = al)
+                            if (!centre) BasicText(
+                                "%d:%02d".format(hour, now.minute), style = label(ink.copy(alpha = 0.5f), 11.sp, bold = true).copy(letterSpacing = 0.1.em), maxLines = 1,
+                            )
+                        }
+                        FitText(bottom, display(20.sp, pal.tiles[0], (-0.04).em, 1f), Modifier.fillMaxWidth().height(clockH * 0.78f), align = al)
+                    }
+                }
+                // The day of the month, big and in the accent colour, a rule, then time, weekday and month.
+                "date" -> Row(
+                    tapClock.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (centre) Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(14.dp),
                 ) {
-                    ToneFit(time, Fonts.clockTone, ink, pal.ground, stroke, style, Modifier.weight(1f, fill = false).height(92.dp))
+                    FitText("${now.dayOfMonth}", tight(Fonts.Clock, pal.tiles[0], -0.05f, 0.85f), Modifier.width(clockH * 1.0f).height(clockH), align = Alignment.CenterStart)
+                    Box(Modifier.width(2.dp).height(clockH * 0.7f).clip(CircleShape).background(ink.copy(alpha = 0.25f)))
+                    Column(Modifier.weight(1f, fill = !centre), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BasicText(time, style = display(34.sp, ink, (-0.03).em, 1f), maxLines = 1)
+                        BasicText(
+                            now.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())).uppercase() + "  /  " + now.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())).uppercase(),
+                            style = label(pal.tiles[0], 11.sp, bold = true).copy(letterSpacing = 0.12.em), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Box(Modifier.padding(top = 4.dp)) { weekStrip() }
+                    }
+                }
+                // A ring that fills as the day goes, with a dot at the front of the arc and a tick at 6, 12 and 18; the time sits inside.
+                "ring" -> Row(
+                    tapClock.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (centre) Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(16.dp),
+                ) {
+                    val frac = (now.hour * 60 + now.minute) / 1440f
+                    val track = ink.copy(alpha = 0.16f)
+                    val accent = pal.tiles[0]
+                    Box(Modifier.size(clockH * 1.15f), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            val sw = size.minDimension * 0.07f
+                            val box = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw)
+                            val tl = androidx.compose.ui.geometry.Offset(sw / 2, sw / 2)
+                            val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+                            val r = (size.minDimension - sw) / 2f
+                            drawArc(track, 0f, 360f, false, tl, box, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                            drawArc(accent, -90f, 360f * frac, false, tl, box, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                            // Ticks inside the ring at 6, 12, 18 and midnight.
+                            for (k in 0 until 4) {
+                                val a = Math.toRadians((k * 90 - 90).toDouble())
+                                val d = androidx.compose.ui.geometry.Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+                                drawLine(ink.copy(alpha = 0.4f), c + d * (r - sw * 1.5f), c + d * (r - sw * 2.4f), strokeWidth = sw * 0.3f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                            val a = Math.toRadians((360.0 * frac - 90.0))
+                            drawCircle(ink, sw * 0.38f, c + androidx.compose.ui.geometry.Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * r)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            BasicText("%d:%02d".format(hour, now.minute), style = display((clockH.value * 0.3f).sp, ink, (-0.03).em, 1f), maxLines = 1)
+                            if (!is24) BasicText(if (now.hour < 12) "AM" else "PM", style = label(accent, 9.sp, bold = true), maxLines = 1)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        BasicText(now.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())).uppercase(), style = display(24.sp, ink, (-0.02).em, 1f), maxLines = 1)
+                        BasicText(now.format(DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())).uppercase(), style = label(ink.copy(alpha = 0.6f), 11.sp).copy(letterSpacing = 0.12.em), maxLines = 1)
+                        BasicText("${(frac * 100).toInt()}% OF THE DAY", style = label(accent, 10.sp, bold = true).copy(letterSpacing = 0.12.em), maxLines = 1)
+                        Box(Modifier.padding(top = 4.dp)) { weekStrip() }
+                    }
+                }
+                else -> Row(
+                    // Tapping the clock opens the Clock app, like tapping a clock tile.
+                    tapClock,
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = if (centre) Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(6.dp),
+                ) {
+                    ToneFit(time, Fonts.clockTone, ink, pal.ground, stroke, style, Modifier.weight(1f, fill = false).height(clockH))
                     if (!is24) BasicText(if (now.hour < 12) "AM" else "PM", style = label(pal.tiles[0], 12.sp, bold = true), modifier = Modifier.padding(bottom = 8.dp))
                 }
-                BasicText(
-                    now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())).uppercase() + " / " + greeting(now.hour),
-                    style = label(ink.copy(alpha = 0.6f), 11.sp).copy(letterSpacing = 0.14.em),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
-            val w = weather
+        }
+        @Composable
+        fun lineText() {
+            if (line.isNotEmpty()) BasicText(
+                line,
+                style = label(ink.copy(alpha = 0.6f), 11.sp).copy(letterSpacing = 0.14.em),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        @Composable
+        fun chip(mod: Modifier = Modifier) {
             Column(
-                Modifier
-                    .padding(top = 4.dp)
+                mod
                     .clip(RoundedCornerShape(18.dp))
                     .border(1.5.dp, ink.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
                     .clickable { if (!granted) state.request(Manifest.permission.ACCESS_COARSE_LOCATION) else if (free(state)) state.open(Screen.Weather) }
@@ -138,6 +279,21 @@ internal fun TodayHeader(state: HomeState, ctx: Context) {
                     style = label(ink.copy(alpha = 0.6f), 10.sp).copy(letterSpacing = 0.12.em),
                     maxLines = 1,
                 )
+            }
+        }
+        if (centre) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                clockRow()
+                lineText()
+                if (mode == "chip") chip(Modifier.padding(top = 10.dp))
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    clockRow()
+                    lineText()
+                }
+                if (mode == "chip") chip(Modifier.padding(top = 4.dp))
             }
         }
     }
@@ -174,8 +330,7 @@ internal fun TodayMusic(state: HomeState, ctx: Context) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(lk.fill)
+            .tileSurface(state, lk, RoundedCornerShape(26.dp), 3)
             .combinedClickable(
                 onClick = { openMusic(state, ctx, tile) },
                 onLongClick = { state.openDrawer(pickFor = Pick("music", tile.id)) },
@@ -214,7 +369,8 @@ internal fun TodayMusic(state: HomeState, ctx: Context) {
 @Composable
 internal fun TodayDock(state: HomeState, ctx: Context) {
     val pal = state.palette
-    val ink = pal.onGround
+    val searchLook = dockLook(state, "dock-search", 5)
+    val ink = searchLook?.ink ?: pal.onGround
     val surface = surfaceColor(0.1f)
     val roles = remember(state.apps) { Defaults.resolveRoles(ctx.packageManager, state.apps) }
     Row(
@@ -240,8 +396,7 @@ internal fun TodayDock(state: HomeState, ctx: Context) {
             Modifier
                 .weight(1f)
                 .height(56.dp)
-                .clip(CircleShape)
-                .background(surface)
+                .then(if (searchLook != null) Modifier.tileSurface(state, searchLook, CircleShape, 21) else Modifier.clip(CircleShape).background(surface))
                 .clickable { state.openSearch() }
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -267,15 +422,16 @@ internal fun TodayDock(state: HomeState, ctx: Context) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DockButton(state: HomeState, ctx: Context, slot: Int, tile: Tile, surface: Color) {
-    val ink = state.palette.onGround
     val app = state.apps.firstOrNull { it.key == tile.arg }
     val lk = tileLook(state, tile, slot + 2)
     val own = tile.kind != Kind.APP && tile.kind != Kind.ALL
+    // An app or the all apps button sits on the dock's own surface, themed like the tiles unless the style is plain solid.
+    val face = if (own) lk else dockLook(state, "dock-$slot", slot + 2)
+    val ink = if (own) state.palette.onGround else face?.ink ?: state.palette.onGround
     Box(
         Modifier
             .size(56.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (own) lk.fill else surface)
+            .then(if (face != null) Modifier.tileSurface(state, face, RoundedCornerShape(20.dp), 31 + slot) else Modifier.clip(RoundedCornerShape(20.dp)).background(surface))
             .combinedClickable(
                 onClick = { if (tile.kind == Kind.APP && app == null) state.dockPick = slot else onTileClick(state, ctx, tile) },
                 onLongClick = { state.dockPick = slot },
