@@ -432,16 +432,19 @@ private fun DockButton(state: HomeState, ctx: Context, slot: Int, tile: Tile, su
         Modifier
             .size(56.dp)
             .then(if (face != null) Modifier.tileSurface(state, face, RoundedCornerShape(20.dp), 31 + slot) else Modifier.clip(RoundedCornerShape(20.dp)).background(surface))
-            .combinedClickable(
-                onClick = { if (tile.kind == Kind.APP && app == null) state.dockPick = slot else onTileClick(state, ctx, tile) },
-                onLongClick = { state.dockPick = slot },
+            .then(
+                // A component draws and handles its own tap in DockFace; either way, holding always opens the chooser.
+                if (own) Modifier else Modifier.combinedClickable(
+                    onClick = { if (tile.kind == Kind.APP && app == null) state.dockPick = slot else onTileClick(state, ctx, tile) },
+                    onLongClick = { state.dockPick = slot },
+                )
             ),
         contentAlignment = Alignment.Center,
     ) {
         when {
             tile.kind == Kind.APP -> if (app != null) InkIcon(state.icons, app, ink, 28.dp) else Glyph(tile.glyph.ifEmpty { "plus" }, ink, 22.dp, 2f)
             tile.kind == Kind.ALL -> Glyph("all", ink, 24.dp, 2f)
-            else -> Box(Modifier.fillMaxSize()) { TileBody(state, ctx, tile, null, lk.fill, lk.ink, lk.base) }
+            else -> DockFace(state, ctx, tile, lk.fill, lk.ink) { state.dockPick = slot }
         }
     }
 }
@@ -455,15 +458,12 @@ internal fun DockSheet(state: HomeState, slot: Int) {
     val roles = remember(state.apps) { Defaults.resolveRoles(ctx.packageManager, state.apps) }
     val cur = state.dockTile(slot, roles)
     val close = { state.dockPick = null }
-    val kinds = remember {
-        val skip = setOf(Kind.APP, Kind.GROUP, Kind.WIDGET, Kind.PHOTO, Kind.COUNTDOWN, Kind.STACK, Kind.SPACE)
-        Kind.entries.filter { it !in skip && (1 to 1) in it.sizes }
-    }
+    val kinds = dockKinds
     Sheet(onDismiss = close, header = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 BasicText("DOCK BUTTON ${slot + 1}", style = dispStyle(pal.onGround, 22))
-                BasicText("AN APP, OR ANY COMPONENT WITH A 1x1 SIZE", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 9))
+                BasicText("AN APP, OR A BUTTON MADE FOR THE DOCK", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 9))
             }
             Pill("DONE", t[0], pal.ink, height = 36, onClick = close)
         }

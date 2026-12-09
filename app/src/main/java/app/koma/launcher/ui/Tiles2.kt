@@ -321,7 +321,7 @@ fun DeviceTile(w: Int, h: Int, bg: Color, ink: Color) {
 }
 
 @Composable
-private fun rememberTorch(ctx: Context): State<Boolean> {
+internal fun rememberTorch(ctx: Context): State<Boolean> {
     val state = remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val cm = ctx.getSystemService(CameraManager::class.java)
@@ -344,7 +344,7 @@ private fun rememberTorch(ctx: Context): State<Boolean> {
     return state
 }
 
-private fun setTorch(ctx: Context, on: Boolean) {
+internal fun setTorch(ctx: Context, on: Boolean) {
     try {
         val cm = ctx.getSystemService(CameraManager::class.java)
         val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return
