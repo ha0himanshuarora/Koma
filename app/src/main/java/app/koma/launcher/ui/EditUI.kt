@@ -531,16 +531,36 @@ fun WidgetChooser(state: HomeState) {
         BasicText("ANDROID WIDGETS", style = dispStyle(pal.onGround, 22))
         BasicText("DRAWN BY THE APP, FRAMED BY KOMA", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 9))
     }) {
+        // Widgets are listed by the app they belong to; an app with several opens to show them.
+        val apps = remember(providers) {
+            val pm = ctx.packageManager
+            providers.groupBy { it.provider.packageName }.map { (pkg, list) ->
+                val name = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+                Triple(pkg, name, list.sortedBy { it.loadLabel(pm).toString().lowercase() })
+            }.sortedBy { it.second.lowercase() }
+        }
+        var open by remember { mutableStateOf("") }
         Group("INSTALLED") {
             if (providers.isEmpty()) GroupPad { BasicText("No widgets are installed on this phone.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14)) }
-            providers.forEach { info ->
-                val (w, h) = state.widgets.cells(info)
-                ListRow(
-                    info.loadLabel(ctx.packageManager).toString(),
-                    "${info.provider.packageName} / ${w}x${h}",
-                    "widget", pal.tiles[0],
-                    onClick = { choose(info) },
-                )
+            apps.forEach { (pkg, name, list) ->
+                if (list.size == 1) {
+                    val info = list[0]
+                    val (w, h) = state.widgets.cells(info)
+                    ListRow(name, "${info.loadLabel(ctx.packageManager)} / ${w}x${h}", "widget", pal.tiles[0], onClick = { choose(info) })
+                } else {
+                    val shown = open == pkg
+                    ListRow(
+                        name, "${list.size} widgets", "widget", pal.tiles[0],
+                        onClick = { open = if (shown) "" else pkg },
+                        trailing = { BasicText(if (shown) "-" else "+", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 18, bold = true)) },
+                    )
+                    if (shown) list.forEach { info ->
+                        val (w, h) = state.widgets.cells(info)
+                        Box(Modifier.padding(start = 24.dp)) {
+                            ListRow(info.loadLabel(ctx.packageManager).toString(), "${w}x${h}", null, null, onClick = { choose(info) })
+                        }
+                    }
+                }
             }
         }
     }
