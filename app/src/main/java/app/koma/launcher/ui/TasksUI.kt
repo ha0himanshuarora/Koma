@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -139,7 +137,7 @@ fun TasksScreen(state: HomeState) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current + 76.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Today at a glance and the lists scroll away with the tasks, behind the buttons.
                 item(key = "today") {
-                Box(Modifier.fillMaxWidth().height(if (land) 108.dp else 176.dp).clip(RoundedCornerShape(30.dp)).background(pal.tiles[0]).padding(horizontal = 22.dp, vertical = if (land) 12.dp else 18.dp)) {
+                Box(Modifier.fillMaxWidth().height(if (land) 108.dp else 176.dp).clip(KomaCorner(30.dp)).background(pal.tiles[0]).padding(horizontal = 22.dp, vertical = if (land) 12.dp else 18.dp)) {
                     Column(Modifier.align(Alignment.BottomStart)) {
                         BasicText(
                             "TODAY / " + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault())).uppercase(),
@@ -162,7 +160,7 @@ fun TasksScreen(state: HomeState) {
                     chips.forEach { (id, name) ->
                         val on = id == chipOn
                         Box(
-                            Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) pal.tiles[0] else surfaceColor())
+                            Modifier.height(40.dp).clip(KomaCorner(50)).background(if (on) pal.tiles[0] else surfaceColor())
                                 .clickable {
                                     if (id == chipOn) listSel = "*"
                                     else {
@@ -198,8 +196,8 @@ fun TasksScreen(state: HomeState) {
                 EdgeFades(0.dp, LocalFooterInset.current + 70.dp)
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = LocalFooterInset.current).fillMaxWidth()
-                    .clip(CircleShape).background(pal.ground).background(surfaceColor(0.1f))
-                    .border(1.dp, pal.onGround.copy(alpha = 0.1f), CircleShape)
+                    .clip(KomaPill).background(pal.ground).background(surfaceColor(0.1f))
+                    .border(1.dp, pal.onGround.copy(alpha = 0.1f), KomaPill)
                     .padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -208,7 +206,7 @@ fun TasksScreen(state: HomeState) {
                 // Empty: opens the full editor. With words typed: lights up and adds them.
                 val ready = text.isNotBlank()
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape)
+                    Modifier.size(48.dp).clip(KomaPill)
                         .background(if (ready) pal.tiles[0] else pal.onGround.copy(alpha = 0.12f))
                         .clickable { if (ready) submit() else openNew() },
                     contentAlignment = Alignment.Center,
@@ -229,7 +227,7 @@ fun TasksScreen(state: HomeState) {
 private fun RoundBtn(glyph: String, onClick: () -> Unit) {
     val pal = LocalPalette.current
     Box(
-        Modifier.size(32.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
+        Modifier.size(32.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(glyph, pal.onGround, 16.dp, 2.4f)
@@ -243,9 +241,9 @@ private fun TaskRow(state: HomeState, t: Task, today: Long, showDate: Boolean) {
     val n = pal.tiles.size
     val late = !t.done && t.due in 0L until today
     val ring = if (t.priority > 0) pal.tiles[t.priority % n] else pal.onGround.copy(alpha = 0.45f)
-    val box = RoundedCornerShape(9.dp)
+    val box = KomaCorner(9.dp)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(surfaceColor(0.07f)).clickable { state.taskEditId = t.id }
+        Modifier.fillMaxWidth().clip(KomaCorner(24.dp)).background(surfaceColor(0.07f)).clickable { state.taskEditId = t.id }
             .padding(start = 8.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -289,7 +287,7 @@ private fun TaskRow(state: HomeState, t: Task, today: Long, showDate: Boolean) {
                     badges.forEach { (label, colour) ->
                         BasicText(
                             label, style = monoStyle(pal.ink, 11, bold = true), maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(colour).padding(horizontal = 11.dp, vertical = 5.dp),
+                            modifier = Modifier.clip(KomaCorner(50)).background(colour).padding(horizontal = 11.dp, vertical = 5.dp),
                         )
                     }
                 }
@@ -313,7 +311,7 @@ private fun TaskEditor(state: HomeState, t: Task, lists: List<String>) {
     fun edit(f: (Task) -> Task) = state.updateTask(f(cur()))
     val isNew = state.taskNewId == t.id
     val close = { state.closeTaskEditor() }
-    val field = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp)
+    val field = Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp)
 
     Sheet(onDismiss = close, header = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

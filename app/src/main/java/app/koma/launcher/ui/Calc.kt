@@ -30,8 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -441,7 +439,7 @@ fun CalcTile(w: Int, h: Int, bg: Color, ink: Color, onOpen: () -> Unit) {
             val fill = when (kind) { 3 -> ink; 2 -> ink.copy(alpha = 0.18f); 1 -> ink.copy(alpha = 0.08f); else -> Color.Transparent }
             val fg = if (kind == 3) bg else ink
             Box(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(fill)
+                Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(50)).background(fill)
                     .combinedClickable(onLongClick = onLong, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
@@ -498,7 +496,7 @@ fun CalcTile(w: Int, h: Int, bg: Color, ink: Color, onOpen: () -> Unit) {
                 Row(Modifier.fillMaxWidth().height(tinyDisplay), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // Backspace lives beside the number; hold it to clear everything.
                     Box(
-                        Modifier.size(26.dp).clip(CircleShape).background(ink.copy(alpha = 0.1f))
+                        Modifier.size(26.dp).clip(KomaPill).background(ink.copy(alpha = 0.1f))
                             .combinedClickable(onLongClick = { m.clear() }, onClick = { m.back() }),
                         contentAlignment = Alignment.Center,
                     ) { Glyph("backspace", ink, 14.dp, 2.2f) }
@@ -579,14 +577,15 @@ private fun CalcBody(state: HomeState) {
     }
 
     val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    LaunchedEffect(m.mode) { history = false }
 
     @Composable
     fun ModeTabs(modifier: Modifier) {
-        Row(modifier.clip(CircleShape).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier.clip(KomaPill).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 modeNames.forEachIndexed { i, name ->
                     val on = i == m.mode
                     Box(
-                        Modifier.weight(1f).height(40.dp).clip(CircleShape).background(if (on) pal.tiles[0] else Color.Transparent).clickable { m.mode = i },
+                        Modifier.weight(1f).height(40.dp).clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent).clickable { m.mode = i },
                         contentAlignment = Alignment.Center,
                     ) { BasicText(name, style = monoStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.55f), 8, bold = on), maxLines = 1) }
                 }
@@ -605,21 +604,18 @@ private fun CalcBody(state: HomeState) {
                 if (m.mode == 3 && m.cat == 0) {
                     CircleBtn("refresh") { scope.launch { m.refresh() } }
                 } else if (m.mode < 2) {
-                    CircleBtn("clock") { history = true }
+                    CircleBtn("clock", accent = history) { history = !history }
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (m.mode) {
-                    0, 1 -> CalcPad(m, sci = m.mode == 1)
+                    0, 1 -> CalcPad(m, sci = m.mode == 1, history = history, onHistory = { history = it })
                     2 -> ProgPad(m, land)
                     else -> ConvertPage(m, land) { picking = it }
                 }
             }
             if (!land) PillNav(listOf("calc" to "BASIC", "bolt" to "SCIENTIFIC", "widget" to "PROGRAMMER", "swap" to "CONVERT"), m.mode) { m.mode = it }
             else Spacer(Modifier.height(10.dp))
-        }
-        if (history) {
-            HistoryPage(m, { history = false })
         }
         if (picking != 0) {
             UnitPicker(m, picking == 1) { picking = 0 }
@@ -649,7 +645,7 @@ private fun RowScope.Key(label: String, kind: Int = 0, size: Int = 24, glyph: St
         else -> pal.onGround
     }
     Box(
-        Modifier.weight(weight).fillMaxHeight().clip(RoundedCornerShape(50)).background(bg).clickable(enabled = enabled, onClick = onClick),
+        Modifier.weight(weight).fillMaxHeight().clip(KomaCorner(50)).background(bg).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val a = if (enabled) 1f else 0.3f
@@ -676,7 +672,7 @@ private fun copy(ctx: Context, text: String) {
 // ---- basic and scientific ----------------------------------------------------------------------
 
 @Composable
-private fun CalcPad(m: CalcModel, sci: Boolean) {
+private fun CalcPad(m: CalcModel, sci: Boolean, history: Boolean = false, onHistory: (Boolean) -> Unit = {}) {
     val pal = LocalPalette.current
     val ctx = LocalContext.current
     val live = if (m.justEval || m.err.isNotEmpty()) null else m.result()
@@ -775,13 +771,19 @@ private fun CalcPad(m: CalcModel, sci: Boolean) {
                 DisplayBox(Modifier.weight(1f))
                 MemRow()
             }
-            KeysBlock(Modifier.weight(if (sci) 1.9f else 1.3f).fillMaxHeight())
+            Box(Modifier.weight(if (sci) 1.9f else 1.3f).fillMaxHeight()) {
+                if (history) HistoryPanel(m, { onHistory(false) }, Modifier.fillMaxSize())
+                else KeysBlock(Modifier.fillMaxSize())
+            }
         }
     } else {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DisplayBox(Modifier.weight(if (sci) 0.9f else 1.1f))
             MemRow()
-            KeysBlock(Modifier.weight(if (sci) 3.5f else 2.4f))
+            Box(Modifier.weight(if (sci) 3.5f else 2.4f).fillMaxWidth()) {
+                if (history) HistoryPanel(m, { onHistory(false) }, Modifier.fillMaxSize())
+                else KeysBlock(Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -800,7 +802,7 @@ private fun ProgPad(m: CalcModel, land: Boolean) {
             listOf(64 to "QWORD", 32 to "DWORD", 16 to "WORD", 8 to "BYTE").forEach { (b, n) ->
                 val on = m.pbits == b
                 Box(
-                    Modifier.weight(1f).height(if (land) 28.dp else 30.dp).clip(CircleShape).background(if (on) pal.onGround else cardBg()).clickable { m.pSetBits(b) },
+                    Modifier.weight(1f).height(if (land) 28.dp else 30.dp).clip(KomaPill).background(if (on) pal.onGround else cardBg()).clickable { m.pSetBits(b) },
                     contentAlignment = Alignment.Center,
                 ) { BasicText(n, style = monoStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.7f), 9, bold = true)) }
             }
@@ -953,7 +955,7 @@ private fun ConvertPage(m: CalcModel, land: Boolean, onPick: (Int) -> Unit) {
             cats.forEachIndexed { i, n ->
                 val on = i == m.cat
                 Box(
-                    Modifier.height(if (land) 32.dp else 36.dp).clip(CircleShape).background(if (on) pal.tiles[0] else cardBg()).clickable { m.pickCat(i) }.padding(horizontal = 16.dp),
+                    Modifier.height(if (land) 32.dp else 36.dp).clip(KomaPill).background(if (on) pal.tiles[0] else cardBg()).clickable { m.pickCat(i) }.padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) { BasicText(n.uppercase(), style = monoStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.7f), 10, bold = true), maxLines = 1) }
             }
@@ -1005,10 +1007,10 @@ private fun ConvertPage(m: CalcModel, land: Boolean, onPick: (Int) -> Unit) {
 private fun ValueCard(tag: String, unit: String, unitName: String, value: String, strength: Float, size: Modifier, onPick: () -> Unit, onLong: () -> Unit) {
     val pal = LocalPalette.current
     Row(
-        size.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(if (strength >= 1f) cardBg() else surfaceColor(0.05f)).padding(horizontal = 18.dp),
+        size.fillMaxWidth().clip(KomaCorner(30.dp)).background(if (strength >= 1f) cardBg() else surfaceColor(0.05f)).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(112.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onPick).padding(vertical = 6.dp)) {
+        Column(Modifier.width(112.dp).clip(KomaCorner(16.dp)).clickable(onClick = onPick).padding(vertical = 6.dp)) {
             BasicText(tag, style = monoStyle(pal.onGround.copy(alpha = 0.5f), 9), maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicText(unit, style = dispStyle(pal.tiles[0], 24), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
@@ -1040,7 +1042,7 @@ private fun UnitPicker(m: CalcModel, from: Boolean, onClose: () -> Unit) {
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { onClose() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { onClose() }, contentAlignment = Alignment.Center) {
                 Glyph("back", pal.onGround, 22.dp, 2.4f)
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -1048,7 +1050,7 @@ private fun UnitPicker(m: CalcModel, from: Boolean, onClose: () -> Unit) {
                 BasicText(if (m.cat == 0) "${entries.size} CURRENCIES" else Converter.sets[m.cat - 1].name.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
             }
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(surfaceColor()).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(KomaCorner(50)).background(surfaceColor()).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph("search", pal.onGround.copy(alpha = 0.6f), 18.dp, 2f)
             Spacer(Modifier.width(8.dp))
             Field(query, { query = it }, "Search", Modifier.weight(1f))
@@ -1070,7 +1072,7 @@ private fun UnitPicker(m: CalcModel, from: Boolean, onClose: () -> Unit) {
                     },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (on) pal.tiles[0] else Color.Transparent))
+                    Box(Modifier.size(10.dp).clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent))
                     Spacer(Modifier.width(12.dp))
                     BasicText(e.second, style = bodyStyle(pal.onGround, 16, medium = on), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicText(e.third, style = monoStyle(pal.onGround.copy(alpha = 0.55f), 11), maxLines = 1)
@@ -1080,48 +1082,54 @@ private fun UnitPicker(m: CalcModel, from: Boolean, onClose: () -> Unit) {
     }
 }
 
+/** The history, laid over just the keys: the display and the header stay where they are. */
 @Composable
-private fun HistoryPage(m: CalcModel, onClose: () -> Unit) {
+private fun HistoryPanel(m: CalcModel, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val pal = LocalPalette.current
     Column(
-        Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp)
+        modifier.clip(Big).background(pal.ground).background(surfaceColor(0.06f)).padding(horizontal = 14.dp, vertical = 12.dp)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleBtn("back") { onClose() }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                BasicText("History", style = dispStyle(pal.onGround, 30), maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                BasicText("History", style = dispStyle(pal.onGround, 22), maxLines = 1)
                 BasicText(
                     if (m.history.isEmpty()) "NOTHING YET" else "${m.history.size} CALCULATION${if (m.history.size == 1) "" else "S"} / TAP TO USE",
-                    style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1,
+                    style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9), maxLines = 1,
                 )
             }
-            if (m.history.isNotEmpty()) CircleBtn("trash") { m.clearHistory() }
+            if (m.history.isNotEmpty()) {
+                Box(Modifier.size(36.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { m.clearHistory() }, contentAlignment = Alignment.Center) {
+                    Glyph("trash", pal.onGround, 18.dp, 2.2f)
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            Box(Modifier.size(36.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { onClose() }, contentAlignment = Alignment.Center) {
+                Glyph("close", pal.onGround, 18.dp, 2.2f)
+            }
         }
         if (m.history.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(72.dp).clip(CircleShape).background(surfaceColor(0.1f)), contentAlignment = Alignment.Center) {
-                    Glyph("clock", pal.onGround.copy(alpha = 0.6f), 30.dp, 2f)
-                }
-                BasicText("No history yet", style = dispStyle(pal.onGround, 22), modifier = Modifier.padding(top = 16.dp))
+                Glyph("clock", pal.onGround.copy(alpha = 0.5f), 28.dp, 2f)
+                BasicText("No history yet", style = dispStyle(pal.onGround, 18), modifier = Modifier.padding(top = 10.dp))
                 BasicText(
                     "Finish a calculation with = and it shows up here.",
-                    style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 14), modifier = Modifier.padding(top = 6.dp),
+                    style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 13), modifier = Modifier.padding(top = 4.dp, start = 12.dp, end = 12.dp),
                 )
             }
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(m.history.toList()) { (e, r) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cardBg())
-                            .clickable { m.insertResult(r); onClose() }.padding(horizontal = 20.dp, vertical = 14.dp),
+                        Modifier.fillMaxWidth().clip(KomaCorner(20.dp)).background(cardBg())
+                            .clickable { m.insertResult(r); onClose() }.padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            BasicText(CalcEngine.pretty(e), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 12), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicText("= $r", style = dispStyle(pal.onGround, 28), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            BasicText(CalcEngine.pretty(e), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 11), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText("= $r", style = dispStyle(pal.onGround, 24), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         }
-                        Glyph("chev", pal.onGround.copy(alpha = 0.35f), 20.dp, 2f)
+                        Glyph("chev", pal.onGround.copy(alpha = 0.35f), 18.dp, 2f)
                     }
                 }
             }

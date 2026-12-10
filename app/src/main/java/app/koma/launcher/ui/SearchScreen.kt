@@ -1,7 +1,6 @@
 package app.koma.launcher.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,7 +20,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -120,7 +118,7 @@ fun SearchScreen(state: HomeState) {
     }
 
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { state.goHome() } },
+        Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.goHome() } },
     ) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().statusBarsPadding().imePadding().navigationBarsPadding().padding(12.dp),
@@ -129,7 +127,7 @@ fun SearchScreen(state: HomeState) {
             if (q.isNotEmpty() || apps.isNotEmpty() || quick != null || contacts.isNotEmpty()) {
                 // Tall results scroll inside the panel, starting from the bottom so the apps next to the field stay in view.
                 Column(
-                    Modifier.weight(1f, fill = false).fillMaxWidth().searchFace(state, RoundedCornerShape(24.dp), 0.1f)
+                    Modifier.weight(1f, fill = false).fillMaxWidth().searchFace(state, KomaCorner(24.dp), 0.1f)
                         .pointerInput(Unit) { detectTapGestures { } }
                         .verticalScroll(rememberScrollState(), reverseScrolling = true)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -144,7 +142,7 @@ fun SearchScreen(state: HomeState) {
                     apps.forEachIndexed { idx, a ->
                         val best = q.isNotEmpty() && idx == apps.lastIndex
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            Modifier.fillMaxWidth().clip(KomaCorner(16.dp))
                                 .background(if (best) pal.onGround.copy(alpha = 0.08f) else Color.Transparent)
                                 .clickable { openApp(a) }.padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +170,7 @@ fun SearchScreen(state: HomeState) {
                 }
             }
             Row(
-                Modifier.fillMaxWidth().height(52.dp).searchFace(state, RoundedCornerShape(50), 0.14f).padding(start = 18.dp, end = 10.dp),
+                Modifier.fillMaxWidth().height(52.dp).searchFace(state, KomaCorner(50), 0.14f).padding(start = 18.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Magnifier(pal.onGround.copy(alpha = 0.7f), 20.dp)
@@ -200,7 +198,7 @@ fun SearchScreen(state: HomeState) {
                 )
                 if (query.isNotEmpty()) {
                     Box(
-                        Modifier.size(30.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.12f)).clickable { query = "" },
+                        Modifier.size(30.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.12f)).clickable { query = "" },
                         contentAlignment = Alignment.Center,
                     ) { Glyph("close", pal.onGround, 14.dp, 2f) }
                 }
@@ -316,7 +314,7 @@ internal fun ContactRows(state: HomeState, q: String, hits: List<ContactHit>, on
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val initials = h.name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
-            Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(pal.tiles[(i + 2) % pal.tiles.size]), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(KomaPill).background(pal.tiles[(i + 2) % pal.tiles.size]), contentAlignment = Alignment.Center) {
                 BasicText(initials, style = monoStyle(pal.ink, 13, bold = true))
             }
             Spacer(Modifier.width(14.dp))
@@ -361,8 +359,7 @@ internal fun SuggestionChip(state: HomeState, text: String) {
     val pal = state.palette
     val ctx = LocalContext.current
     Row(
-        Modifier.clip(CircleShape).background(pal.ground.copy(alpha = 0.96f))
-            .border(1.dp, pal.onGround.copy(alpha = 0.14f), CircleShape)
+        Modifier.searchFace(state, KomaPill, 0.14f)
             .clickable { Engines.search(ctx, state.prefs, text); state.goHome() }
             .padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

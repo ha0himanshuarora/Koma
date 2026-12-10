@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -104,15 +102,15 @@ internal class WStat(val label: String, val value: String, val sub: String, val 
 internal fun StatCard(s: WStat, modifier: Modifier) {
     val pal = LocalPalette.current
     Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(surfaceColor()).padding(14.dp),
+        modifier.clip(KomaCorner(18.dp)).background(surfaceColor()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         BasicText(s.label.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.6f), 10), maxLines = 1)
         BasicText(s.value, style = dispStyle(pal.onGround, 26), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (s.sub.isNotEmpty()) BasicText(s.sub, style = bodyStyle(pal.onGround.copy(alpha = 0.65f), 12), maxLines = 2)
         s.gauge?.let { g ->
-            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.14f))) {
-                Box(Modifier.fillMaxWidth(g.coerceIn(0.04f, 1f)).fillMaxHeight().clip(CircleShape).background(pal.tiles[0]))
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.14f))) {
+                Box(Modifier.fillMaxWidth(g.coerceIn(0.04f, 1f)).fillMaxHeight().clip(KomaPill).background(pal.tiles[0]))
             }
         }
     }
@@ -122,7 +120,7 @@ internal fun StatCard(s: WStat, modifier: Modifier) {
 internal fun InfoCard(title: String, content: @Composable () -> Unit) {
     val pal = LocalPalette.current
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surfaceColor()).padding(vertical = 14.dp),
+        Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor()).padding(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BasicText(title.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.6f), 10), modifier = Modifier.padding(horizontal = 14.dp))
@@ -326,7 +324,7 @@ private fun Forecasted(state: HomeState, f: Forecast, tab: Int) {
                     today?.let { "H ${it.hi}°" },
                     today?.let { "L ${it.lo}°" },
                 ).forEach { t ->
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(chip).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                    Box(Modifier.clip(KomaCorner(50)).background(chip).padding(horizontal = 12.dp, vertical = 7.dp)) {
                         BasicText(t, style = monoStyle(ink, 11, bold = true), maxLines = 1)
                     }
                 }
@@ -338,10 +336,10 @@ private fun Forecasted(state: HomeState, f: Forecast, tab: Int) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BasicText("${t.lo}°", style = monoStyle(ink.copy(alpha = 0.7f), 11, bold = true))
                     Box(Modifier.weight(1f).height(10.dp)) {
-                        Box(Modifier.fillMaxWidth().height(6.dp).align(Alignment.Center).clip(CircleShape).background(ink.copy(alpha = 0.18f)))
+                        Box(Modifier.fillMaxWidth().height(6.dp).align(Alignment.Center).clip(KomaPill).background(ink.copy(alpha = 0.18f)))
                         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                             Spacer(Modifier.weight(at.coerceAtLeast(0.001f)))
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(ink))
+                            Box(Modifier.size(10.dp).clip(KomaPill).background(ink))
                             Spacer(Modifier.weight((1f - at).coerceAtLeast(0.001f)))
                         }
                     }
@@ -386,7 +384,7 @@ private fun Forecasted(state: HomeState, f: Forecast, tab: Int) {
                 f.hours.forEachIndexed { i, h ->
                     Column(
                         Modifier.width(56.dp).padding(top = 6.dp, bottom = 4.dp)
-                            .clip(RoundedCornerShape(14.dp)).background(if (i == 0) pal.onGround.copy(alpha = 0.08f) else Color.Transparent)
+                            .clip(KomaCorner(14.dp)).background(if (i == 0) pal.onGround.copy(alpha = 0.08f) else Color.Transparent)
                             .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -429,7 +427,7 @@ private fun Forecasted(state: HomeState, f: Forecast, tab: Int) {
                         hotDay?.let { "WARMEST ${it.hi}° ${dayName(it.date).uppercase()}" },
                         coldDay?.let { "COOLEST ${it.lo}° ${dayName(it.date).uppercase()}" },
                     ).forEach { t ->
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                        Box(Modifier.clip(KomaCorner(50)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
                             BasicText(t, style = monoStyle(ink, 10, bold = true), maxLines = 1)
                         }
                     }
@@ -440,7 +438,7 @@ private fun Forecasted(state: HomeState, f: Forecast, tab: Int) {
         f.days.forEachIndexed { i, d ->
             val (cond, g) = WeatherRepo.describe(d.code)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (i == 0) pal.onGround.copy(alpha = 0.12f) else surfaceColor())
+                Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(if (i == 0) pal.onGround.copy(alpha = 0.12f) else surfaceColor())
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -455,16 +453,16 @@ private fun Forecasted(state: HomeState, f: Forecast, tab: Int) {
                     Glyph(g, pal.onGround, 24.dp, 1.8f)
                     BasicText(cond, style = bodyStyle(pal.onGround.copy(alpha = 0.8f), 13), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (d.rain >= 10) {
-                        Box(Modifier.clip(RoundedCornerShape(50)).background(pal.tiles[0]).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                        Box(Modifier.clip(KomaCorner(50)).background(pal.tiles[0]).padding(horizontal = 9.dp, vertical = 4.dp)) {
                             BasicText("${d.rain}%", style = monoStyle(pal.ink, 10, bold = true), maxLines = 1)
                         }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BasicText("${d.lo}°", style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 14), modifier = Modifier.width(34.dp), maxLines = 1)
-                    Row(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.14f))) {
+                    Row(Modifier.weight(1f).height(7.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.14f))) {
                         Spacer(Modifier.weight(((d.lo - wLo) / span).coerceAtLeast(0.001f)))
-                        Box(Modifier.weight(((d.hi - d.lo) / span).coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(pal.tiles[0]))
+                        Box(Modifier.weight(((d.hi - d.lo) / span).coerceAtLeast(0.02f)).fillMaxHeight().clip(KomaPill).background(pal.tiles[0]))
                         Spacer(Modifier.weight(((wHi - d.hi) / span).coerceAtLeast(0.001f)))
                     }
                     BasicText("${d.hi}°", style = bodyStyle(pal.onGround, 14, medium = true), modifier = Modifier.width(34.dp), maxLines = 1)
@@ -562,7 +560,7 @@ private fun AddCitySheet(onDismiss: () -> Unit, onPick: (WeatherRepo.Place) -> U
         header = {
             BasicText("ADD A CITY", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 10))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Glyph("search", pal.onGround.copy(alpha = 0.6f), 18.dp, 2f)

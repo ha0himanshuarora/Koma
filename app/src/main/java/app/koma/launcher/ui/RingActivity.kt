@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -211,8 +209,8 @@ private fun StateTitle(ui: RingUi, color: Color, size: Int = 30, align: TextAlig
 
 @Composable
 private fun ProgressBar(frac: Float, track: Color, fill: Color, modifier: Modifier = Modifier) {
-    Box(modifier.height(4.dp).clip(CircleShape).background(track)) {
-        Box(Modifier.fillMaxWidth(frac.coerceIn(0.001f, 1f)).height(4.dp).clip(CircleShape).background(fill))
+    Box(modifier.height(4.dp).clip(KomaPill).background(track)) {
+        Box(Modifier.fillMaxWidth(frac.coerceIn(0.001f, 1f)).height(4.dp).clip(KomaPill).background(fill))
     }
 }
 
@@ -232,10 +230,10 @@ private fun ActionCard(title: String, sub: String, fill: Color, fg: Color, modif
 @Composable
 private fun KindPill(ui: RingUi, hero: Color, ink: Color, text: Color) {
     Row(
-        Modifier.clip(CircleShape).background(cardBg()).padding(start = 5.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
+        Modifier.clip(KomaPill).background(cardBg()).padding(start = 5.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(hero), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(KomaPill).background(hero), contentAlignment = Alignment.Center) {
             Glyph(ui.glyph, ink, 18.dp, 2.2f)
         }
         BasicText(ui.kindName, style = monoStyle(text, 12, bold = true))
@@ -307,10 +305,10 @@ private fun ClassicRing(ui: RingUi) {
             if (ui.autoOn) {
                 Spacer(Modifier.height(12.dp))
                 Row(
-                    Modifier.clip(CircleShape).background(cardBg()).padding(horizontal = 14.dp, vertical = 7.dp),
+                    Modifier.clip(KomaPill).background(cardBg()).padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(hero))
+                    Box(Modifier.size(7.dp).clip(KomaPill).background(hero))
                     BasicText(ui.autoText, style = monoStyle(dim, 11, bold = true))
                 }
             }
@@ -349,7 +347,7 @@ private fun QuietRing(ui: RingUi) {
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp, vertical = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(hero))
+            Box(Modifier.size(8.dp).clip(KomaPill).background(hero))
             BasicText(if (ui.timer) "TIMER  /  ${ui.clock}" else "ALARM  /  ${ui.date}", style = monoStyle(dim, 12, bold = true))
         }
         Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center) {
@@ -374,7 +372,7 @@ private fun QuietRing(ui: RingUi) {
         }
         if (ui.hasAction) {
             // Two halves: the word on a solid block, the detail as a big number beside it.
-            val shape = RoundedCornerShape(22.dp)
+            val shape = KomaCorner(22.dp)
             Row(Modifier.fillMaxWidth().height(88.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(
                     Modifier.weight(1.25f).fillMaxSize().clip(shape).background(second).clickable { ui.act() }.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -417,7 +415,7 @@ private fun TilesRing(ui: RingUi) {
     val dim = pal.onGround.copy(alpha = 0.6f)
     val hero = pal.tiles[0]
     val second = pal.tiles.getOrElse(1) { pal.onGround }
-    val big = RoundedCornerShape(26.dp)
+    val big = KomaCorner(26.dp)
     Column(
         Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -468,7 +466,7 @@ private fun TilesRing(ui: RingUi) {
         ) {
             BasicText(ui.stopTitle, style = dispStyle(pal.onGround, 30), maxLines = 1)
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(56.dp).clip(CircleShape).background(pal.onGround), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).clip(KomaPill).background(pal.onGround), contentAlignment = Alignment.Center) {
                 Glyph("check", pal.ground, 26.dp, 2.4f)
             }
         }
@@ -576,7 +574,7 @@ private fun OrbitRing(ui: RingUi) {
         Row(Modifier.fillMaxWidth().height(68.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (ui.hasAction) {
                 Column(
-                    Modifier.weight(1f).fillMaxSize().clip(CircleShape).background(second).clickable { ui.act() },
+                    Modifier.weight(1f).fillMaxSize().clip(KomaPill).background(second).clickable { ui.act() },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     BasicText(ui.actionTitle, style = dispStyle(pal.ink, 20), maxLines = 1)
@@ -584,7 +582,7 @@ private fun OrbitRing(ui: RingUi) {
                 }
             }
             Box(
-                Modifier.weight(1f).fillMaxSize().clip(CircleShape).border(2.dp, pal.onGround, CircleShape).clickable { ui.stop() },
+                Modifier.weight(1f).fillMaxSize().clip(KomaPill).border(2.dp, pal.onGround, KomaPill).clickable { ui.stop() },
                 contentAlignment = Alignment.Center,
             ) { BasicText(ui.stopTitle, style = dispStyle(pal.onGround, 20), maxLines = 1) }
         }

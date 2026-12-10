@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -301,8 +300,8 @@ fun Drawer(state: HomeState) {
         val present = rows.filter { !it.pinned }.map { letterOf(it) }.toSet()
         if (sortMode == "alpha" || sortMode == "za") railLetters.filter { it in present } else emptyList()
     }
-    val panelShape = if (lh) RoundedCornerShape(topStart = 20.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 32.dp)
-    else RoundedCornerShape(topStart = 32.dp, topEnd = 20.dp, bottomEnd = 32.dp, bottomStart = 32.dp)
+    val panelShape = if (lh) KomaCorner(topStart = 20.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 32.dp)
+    else KomaCorner(topStart = 32.dp, topEnd = 20.dp, bottomEnd = 32.dp, bottomStart = 32.dp)
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) }
 
@@ -315,7 +314,8 @@ fun Drawer(state: HomeState) {
     val panelStyle = state.prefs.drawerPanelLook
     val panelOn = panelStyle != "none"
     val shadow = if (panelOn) null else Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 10f)
-    Box(Modifier.fillMaxSize().background(scrim).imePadding()) {
+    // The dimming itself is drawn by the home screen behind everything, so it also covers the strip the camera cutout leaves at the top.
+    Box(Modifier.fillMaxSize().imePadding()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sideways = maxWidth > maxHeight
             val panelWidth = if (sideways) minOf(maxWidth * 0.55f, 460.dp) else maxWidth * 0.74f
@@ -483,7 +483,7 @@ fun Drawer(state: HomeState) {
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
                                 .onGloballyPositioned { rowTop[0] = it.positionInRoot().y }
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(KomaCorner(16.dp))
                                 .graphicsLayer { val k = if (pressed) 0.98f else 1f; scaleX = k; scaleY = k }
                                 .combinedClickable(
                                     interactionSource = src,
@@ -602,7 +602,7 @@ fun Drawer(state: HomeState) {
                         .tourTarget("drawer_search")
                         .fillMaxWidth()
                         .height(48.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(KomaCorner(50))
                         .background(pal.tiles[4 % pal.tiles.size])
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -106,7 +106,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import app.koma.launcher.data.IconSpec
 
-val TileShape = RoundedCornerShape(20.dp)
+val TileShape = KomaCorner(20.dp)
 
 // ---- text styles -------------------------------------------------------------------------------
 
@@ -500,8 +500,8 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
             style == "mono" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 BasicText(date, style = lab)
                 FitText("$hh:$mm", timeStyle, Modifier.weight(1f).fillMaxWidth(), align = Alignment.CenterStart)
-                if (lg) Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha = 0.18f))) {
-                    Box(Modifier.fillMaxWidth(now.second / 60f).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(ink))
+                if (lg) Box(Modifier.fillMaxWidth().height(10.dp).clip(KomaCorner(5.dp)).background(ink.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxWidth(now.second / 60f).fillMaxHeight().clip(KomaCorner(5.dp)).background(ink))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     BasicText(":%02d".format(now.second), style = label(ink, (lsz + 4).sp, bold = true))
@@ -535,7 +535,7 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
                         if (tab) Column(Modifier.width(34.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("AM", "PM").forEachIndexed { i, t ->
                                 val on = (now.hour >= 12) == (i == 1)
-                                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) ink else ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxWidth().weight(1f).clip(KomaCorner(10.dp)).background(if (on) ink else ink.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                                     BasicText(t, style = label(if (on) bg.opaque() else ink, (lsz - 3).sp, bold = true), maxLines = 1)
                                 }
                             }
@@ -592,7 +592,7 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
                             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 for (b in 3 downTo 0) {
                                     Box(
-                                        Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(7.dp))
+                                        Modifier.fillMaxWidth().weight(1f).clip(KomaCorner(7.dp))
                                             .background(if ((d shr b) and 1 == 1) ink else ink.copy(alpha = 0.15f)),
                                     )
                                 }
@@ -605,19 +605,19 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
             }
             // Split: the hour on a solid block, the minutes on a soft one.
             style == "split" && wideL -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(ink), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(18.dp)).background(ink), contentAlignment = Alignment.Center) {
                     FitText(hh, tight(display, bg.opaque(), -0.03f, 1f), Modifier.fillMaxSize().padding(12.dp), align = Alignment.Center)
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(ink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(18.dp)).background(ink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                     FitText(if (seconds) "$mm:$ss" else mm, tight(display, ink, -0.03f, 1f), Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 34.dp), align = Alignment.Center)
                     BasicText(date, style = lab, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
                 }
             }
             style == "split" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ink), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth().clip(KomaCorner(16.dp)).background(ink), contentAlignment = Alignment.Center) {
                     FitText(hh, tight(display, bg.opaque(), -0.03f, 1f), Modifier.fillMaxSize().padding(8.dp), align = Alignment.Center)
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth().clip(KomaCorner(16.dp)).background(ink.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                     FitText(if (seconds) "$mm:$ss" else mm, tight(display, ink, -0.03f, 1f), Modifier.fillMaxSize().padding(8.dp), align = Alignment.Center)
                 }
                 if (h >= 3) BasicText(date, style = lab)
@@ -693,7 +693,7 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
                             for (col in 0 until 6) {
                                 val hour = row * 6 + col
                                 Box(
-                                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(ink.copy(alpha = if (hour < now.hour) 1f else 0.15f)),
+                                    Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(6.dp)).background(ink.copy(alpha = if (hour < now.hour) 1f else 0.15f)),
                                 ) {
                                     if (hour == now.hour) Box(Modifier.fillMaxHeight().fillMaxWidth(now.minute / 60f).background(ink))
                                 }
@@ -747,7 +747,7 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
             style == "tide" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 BasicText(date, style = lab)
                 val level = ((now.minute * 60 + now.second) / 3600f).coerceIn(0.03f, 1f)
-                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ink.copy(alpha = 0.1f))) {
+                Box(Modifier.weight(1f).fillMaxWidth().clip(KomaCorner(16.dp)).background(ink.copy(alpha = 0.1f))) {
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(level).background(ink.copy(alpha = 0.26f)))
                     Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 0.dp).fillMaxWidth().fillMaxHeight(level)) {
                         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(3.dp).background(ink))
@@ -829,8 +829,8 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BasicText(date, style = lab)
                     ToneFit(tm, tone, ink, bg.opaque(), strokePx, timeStyle, Modifier.weight(1f).fillMaxWidth(), align = Alignment.CenterStart)
-                    Box(Modifier.fillMaxWidth().height(if (area >= 6) 14.dp else 8.dp).clip(RoundedCornerShape(7.dp)).background(ink.copy(alpha = 0.2f))) {
-                        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(ink))
+                    Box(Modifier.fillMaxWidth().height(if (area >= 6) 14.dp else 8.dp).clip(KomaCorner(7.dp)).background(ink.copy(alpha = 0.2f))) {
+                        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(KomaCorner(7.dp)).background(ink))
                     }
                     if (lg) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         listOf("00", "06", "12", "18", "24").forEach { BasicText(it, style = label(ink.copy(alpha = 0.65f), (lsz - 1).sp, bold = true)) }
@@ -1017,7 +1017,7 @@ private fun ClockPhoto(uri: String, ink: Color, design: String, modifier: Modifi
     val b = bmp
     val shape = when (design) {
         "arch" -> RoundedCornerShape(topStart = CornerSize(50), topEnd = CornerSize(50), bottomEnd = CornerSize(14.dp), bottomStart = CornerSize(14.dp))
-        else -> RoundedCornerShape(18.dp)
+        else -> KomaCorner(18.dp)
     }
     val box = Modifier.fillMaxSize()
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -1381,7 +1381,7 @@ private fun MonthGrid(now: LocalDateTime, eventDays: Map<LocalDate, Color>, bg: 
                             val dot = eventDays[date]
                             val hasEv = dot != null
                             Box(
-                                Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
+                                Modifier.size(32.dp).clip(KomaCorner(10.dp))
                                     .background(if (today) ink else if (dot != null) dot.copy(alpha = 0.22f) else Color.Transparent),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1391,7 +1391,7 @@ private fun MonthGrid(now: LocalDateTime, eventDays: Map<LocalDate, Color>, bg: 
                                 )
                             }
                             if (dot != null && !today) {
-                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp).size(width = 10.dp, height = 3.dp).clip(CircleShape).background(dot))
+                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp).size(width = 10.dp, height = 3.dp).clip(KomaPill).background(dot))
                             }
                         }
                     }
@@ -1455,7 +1455,7 @@ fun CalendarTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean, hidden
                         BasicText(now.format(DateTimeFormatter.ofPattern("MMMM", Locale.getDefault())), style = display(26.sp, ink, (-0.03).em, 1f), maxLines = 1)
                         BasicText(now.format(DateTimeFormatter.ofPattern("yyyy", Locale.getDefault())), style = label(ink.copy(alpha = 0.6f), 10.sp, bold = true))
                     }
-                    Box(Modifier.clip(RoundedCornerShape(9.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 5.dp)) {
+                    Box(Modifier.clip(KomaCorner(9.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 5.dp)) {
                         BasicText(
                             if (!granted) "ALLOW CALENDAR" else if (todayCount == 0) "FREE TODAY" else "$todayCount TODAY",
                             style = label(ink, 9.sp, bold = true), maxLines = 1,
@@ -1485,7 +1485,7 @@ fun CalendarTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean, hidden
                     val d = Instant.ofEpochMilli(e.begin).atZone(z).toLocalDate()
                     val tag = if (d == now.toLocalDate()) "TODAY" else d.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())).uppercase()
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(width = 4.dp, height = 16.dp).clip(RoundedCornerShape(2.dp)).background(tone(e)))
+                        Box(Modifier.size(width = 4.dp, height = 16.dp).clip(KomaCorner(2.dp)).background(tone(e)))
                         Box(Modifier.width(54.dp)) { BasicText(tag, style = label(ink.copy(alpha = 0.7f), 9.sp, bold = true), maxLines = 1) }
                         BasicText(e.title, style = display(13.sp, ink, 0.em, 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         BasicText(if (e.allDay) "ALL DAY" else timeText(e.begin, is24), style = label(ink.copy(alpha = 0.7f), 9.sp, bold = true), maxLines = 1)
@@ -1552,7 +1552,7 @@ fun CalendarTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean, hidden
 @Composable
 private fun AgendaRow(e: Event, nowMs: Long, is24: Boolean, ink: Color, tone: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.width(4.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(tone))
+        Box(Modifier.width(4.dp).height(30.dp).clip(KomaCorner(2.dp)).background(tone))
         Column {
             BasicText(e.title, style = display(13.sp, ink, 0.em, 1.05f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(
@@ -1569,7 +1569,7 @@ private fun AgendaRow(e: Event, nowMs: Long, is24: Boolean, ink: Color, tone: Co
 @Composable
 private fun RoundButton(size: Dp, bg: Color, fg: Color, glyph: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(bg).clickable(onClick = onClick),
+        Modifier.size(size).clip(KomaPill).background(bg).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, fg, size * 0.44f, filled = true) }
 }
@@ -1661,7 +1661,7 @@ fun MusicTile(
 private fun MusicBtn(size: Dp, fg: Color, onFg: Color, glyph: String, onClick: () -> Unit) {
     val main = glyph == "play" || glyph == "pause"
     Box(
-        Modifier.width(if (main) size * 1.4f else size).height(size).clip(RoundedCornerShape(size * 0.34f))
+        Modifier.width(if (main) size * 1.4f else size).height(size).clip(KomaCorner(size * 0.34f))
             .background(if (main) fg else fg.copy(alpha = 0.14f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, if (main) onFg else fg, size * 0.44f, filled = true) }
@@ -1671,10 +1671,10 @@ private fun MusicBtn(size: Dp, fg: Color, onFg: Color, glyph: String, onClick: (
 @Composable
 private fun StatusChip(text: String, playing: Boolean, ink: Color) {
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 5.dp),
+        Modifier.clip(KomaCorner(8.dp)).background(ink.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(6.dp).clip(RoundedCornerShape(2.dp)).background(if (playing) ink else ink.copy(alpha = 0.35f)))
+        Box(Modifier.size(6.dp).clip(KomaCorner(2.dp)).background(if (playing) ink else ink.copy(alpha = 0.35f)))
         BasicText(text, style = label(ink, 9.sp, bold = true), maxLines = 1)
     }
 }
@@ -1904,10 +1904,14 @@ private fun MusicStyled(
                         controls(true)
                     }
                 }
-                else -> Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Record(playing, ink, pal.tiles[0], Modifier.height(minOf(bh * 0.42f, bw - pad * 2)))
+                else -> Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // The record takes whatever room the names, the progress line and the buttons leave, so the buttons are never pushed out
+                    // (playing adds the progress line, which is what used to crowd them off a 2x2 tile).
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Record(playing, ink, pal.tiles[0], Modifier.fillMaxHeight().heightIn(max = bw - pad * 2))
+                    }
                     Column(Modifier.fillMaxWidth()) {
-                        names(15, 2)
+                        names(15, if (bh > 220.dp) 2 else 1)
                         SongProgress(now, ink, bh > 220.dp, onSeek)
                     }
                     controls(bh > 220.dp)
@@ -2162,7 +2166,7 @@ private fun FlipCard(value: String, fill: Color, face: Color, style: TextStyle, 
             Box(Modifier.fillMaxWidth().height(2.dp).background(face.copy(alpha = 0.35f)))
         }
     }
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(fill)) {
+    Box(modifier.clip(KomaCorner(14.dp)).background(fill)) {
         val p = turn.value
         // Still halves: the new top is revealed as the old one folds away, the old bottom stays until the new one lands.
         Half(shown, top = true)

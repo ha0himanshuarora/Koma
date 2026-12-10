@@ -45,8 +45,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -94,8 +92,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.TimeZone
 
-private val tabNames = listOf("ALARMS", "WORLD", "STOPWATCH", "TIMER", "FOCUS")
-private val tabGlyphs = listOf("n_alarm", "n_world", "n_watch", "n_timer", "n_focus")
+private val tabNames = listOf("ALARMS", "WORLD", "STOPWATCH", "TIMER", "FOCUS", "SLEEP")
+private val tabGlyphs = listOf("n_alarm", "n_world", "n_watch", "n_timer", "n_focus", "n_sleep")
 
 // ---- shared bits -------------------------------------------------------------------------------
 
@@ -213,7 +211,8 @@ fun ClockApp(state: HomeState) {
                             1 -> WorldPage(state, { pickZone = { id -> clock.addZone(id) } }, { converter = true })
                             2 -> StopwatchPage(state)
                             3 -> TimerPage(state)
-                            else -> FocusScreen(state, embedded = true)
+                            4 -> FocusScreen(state, embedded = true)
+                            else -> SleepPage(state)
                         }
                     }
                 }
@@ -227,6 +226,9 @@ fun ClockApp(state: HomeState) {
                     1 -> "${1 + clock.zones.size} PLACE${if (clock.zones.isEmpty()) "" else "S"}"
                     2 -> if (Stopwatch.running.value) "RUNNING" else "READY"
                     3 -> if (state.prefs.timerEnd > 0L) "RUNNING" else if (state.prefs.timerLeft > 0L) "PAUSED" else "READY"
+                    5 -> if (app.koma.launcher.data.Sleep.bedtimeOn) "BEDTIME MODE" else if (app.koma.launcher.data.Sleep.on) {
+                        app.koma.launcher.data.Sleep.nextBed(now)?.let { "BED IN ${ClockMath.until(now, it).uppercase()}" } ?: "SCHEDULE ON"
+                    } else "SCHEDULE OFF"
                     else -> {
                         val today = LocalDate.now()
                         val zone = ZoneId.systemDefault()
@@ -235,19 +237,19 @@ fun ClockApp(state: HomeState) {
                     }
                 }
                 Row(Modifier.align(Alignment.TopStart).onSizeChanged { headerInset = with(headerDensity) { it.height.toDp() } }.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { if (state.clockTab == 0 && groupOpen != null) groupOpen = null else state.exitApp() }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { if (state.clockTab == 0 && groupOpen != null) groupOpen = null else state.exitApp() }, contentAlignment = Alignment.Center) {
                         Glyph("back", pal.onGround, 22.dp, 2.4f)
                     }
                     Column(Modifier.weight(1f).collapsible(headerHc).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         BasicText(if (state.clockTab == 0 && openName != null) openName else "Clock", style = dispStyle(pal.onGround, 30).tight(32), maxLines = 1)
                         Label(sub)
                     }
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { state.clockPage = "settings" }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { state.clockPage = "settings" }, contentAlignment = Alignment.Center) {
                         Glyph("settings", pal.onGround, 22.dp, 2.2f)
                     }
                     if (state.clockTab == 0 || state.clockTab == 1) {
                         Box(
-                            Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape).background(pal.tiles[0]).clickable {
+                            Modifier.padding(start = 8.dp).size(48.dp).clip(KomaPill).background(pal.tiles[0]).clickable {
                                 if (state.clockTab == 0) editing = Alarm(clock.newId(), java.time.LocalTime.now().hour, java.time.LocalTime.now().minute, 0, group = groupOpen?.takeIf { it.isNotEmpty() } ?: "", snooze = state.prefs.defaultSnooze) else pickZone = { id -> clock.addZone(id) }
                             },
                             contentAlignment = Alignment.Center,
@@ -266,6 +268,7 @@ fun ClockApp(state: HomeState) {
             }
         }
         }
+        SleepOverlays(state)
         editing?.let { a ->
             AlarmEditor(state, a, isNew = clock.alarms.none { it.id == a.id }, onDone = { editing = null })
         }
@@ -306,7 +309,7 @@ private fun ActionTile(word: String, cap: String, glyph: String, primary: Boolea
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(
-            Modifier.align(Alignment.TopEnd).padding(if (land) 8.dp else 12.dp).size(if (land) 26.dp else 34.dp).clip(CircleShape)
+            Modifier.align(Alignment.TopEnd).padding(if (land) 8.dp else 12.dp).size(if (land) 26.dp else 34.dp).clip(KomaPill)
                 .background(if (primary) pal.ink.copy(alpha = a) else surfaceColor(0.14f)),
             contentAlignment = Alignment.Center,
         ) { Glyph(glyph, if (primary) pal.tiles[0] else pal.onGround.copy(alpha = a), if (land) 12.dp else 16.dp, 2.4f) }
@@ -378,8 +381,8 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
         ) {
             if (selecting) {
                 Box(
-                    Modifier.padding(end = 14.dp).size(24.dp).clip(CircleShape).background(if (picked) pal.tiles[0] else Color.Transparent)
-                        .border(1.5.dp, if (picked) pal.tiles[0] else pal.onGround.copy(alpha = 0.35f), CircleShape),
+                    Modifier.padding(end = 14.dp).size(24.dp).clip(KomaPill).background(if (picked) pal.tiles[0] else Color.Transparent)
+                        .border(1.5.dp, if (picked) pal.tiles[0] else pal.onGround.copy(alpha = 0.35f), KomaPill),
                     contentAlignment = Alignment.Center,
                 ) { if (picked) Glyph("check", pal.ink, 14.dp, 3f) }
             }
@@ -407,7 +410,7 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
     fun SelBar(all: List<Alarm>) {
         Column(Modifier.fillMaxWidth().clip(Mid).background(deepBg()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { sel = emptySet() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { sel = emptySet() }, contentAlignment = Alignment.Center) {
                     Glyph("close", pal.onGround, 16.dp, 2.4f)
                 }
                 Label("${sel.size} SELECTED", Modifier.weight(1f).padding(start = 12.dp), bold = true)
@@ -555,8 +558,8 @@ private fun AlarmEditor(state: HomeState, a: Alarm, isNew: Boolean, onDone: () -
             ClockMath.dayLetters.forEachIndexed { d, l ->
                 val on = days and (1 shl d) != 0
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(if (on) pal.tiles[0] else Color.Transparent)
-                        .border(1.5.dp, if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.22f), CircleShape)
+                    Modifier.size(42.dp).clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent)
+                        .border(1.5.dp, if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.22f), KomaPill)
                         .clickable { days = days xor (1 shl d) },
                     contentAlignment = Alignment.Center,
                 ) { BasicText(l, style = bodyStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.6f), 16, medium = true)) }
@@ -566,7 +569,7 @@ private fun AlarmEditor(state: HomeState, a: Alarm, isNew: Boolean, onDone: () -
             listOf("ONCE" to 0, "WEEKDAYS" to 31, "WEEKENDS" to 96, "DAILY" to 127).forEach { (n, v) ->
                 val on = days == v
                 Box(
-                    Modifier.clip(CircleShape).background(if (on) surfaceColor(0.12f) else Color.Transparent).clickable { days = v }.padding(horizontal = 12.dp, vertical = 9.dp),
+                    Modifier.clip(KomaPill).background(if (on) surfaceColor(0.12f) else Color.Transparent).clickable { days = v }.padding(horizontal = 12.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center,
                 ) { BasicText(n, style = monoStyle(if (on) pal.onGround else pal.onGround.copy(alpha = 0.45f), 10, bold = on)) }
             }
@@ -578,7 +581,7 @@ private fun AlarmEditor(state: HomeState, a: Alarm, isNew: Boolean, onDone: () -
             ChipRow(listOf("" to "No group") + state.clock.groups.map { it.id to it.name }, group, title = "Group") { group = it }
         }
         if (!isNew) {
-            Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).clickable { state.clock.delete(a.id); onDone() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(44.dp).clip(KomaPill).clickable { state.clock.delete(a.id); onDone() }, contentAlignment = Alignment.Center) {
                 BasicText("DELETE ALARM", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 11, bold = true))
             }
         }
@@ -691,7 +694,7 @@ private fun clockText(z: ZonedDateTime, is24: Boolean): String = ClockMath.text(
 private fun SubHeader(state: HomeState, title: String, sub: String, onBack: () -> Unit) {
     val pal = state.palette
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
             Glyph("back", pal.onGround, 22.dp, 2.4f)
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -771,7 +774,7 @@ private fun WorldPage(state: HomeState, onAdd: () -> Unit, onConvert: () -> Unit
                     BlockText(t, pal.onGround, Modifier.width(blockWidth(t, 5.2f)).height(26.dp))
                     if (s.isNotEmpty()) BasicText(s, style = monoStyle(pal.onGround, 11, bold = true), modifier = Modifier.padding(start = 6.dp))
                     if (!isLocal) {
-                        Box(Modifier.padding(start = 4.dp).size(36.dp).clip(CircleShape).clickable { clock.removeZone(id) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.padding(start = 4.dp).size(36.dp).clip(KomaPill).clickable { clock.removeZone(id) }, contentAlignment = Alignment.Center) {
                             Glyph("close", pal.onGround.copy(alpha = 0.5f), 16.dp, 2.2f)
                         }
                     }
@@ -827,7 +830,7 @@ private fun ZonePicker(state: HomeState, onPick: (String) -> Unit, onBack: () ->
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 12.dp)) {
         SubHeader(state, "Add a place", "${zones.size} TIME ZONES") { onBack() }
-        Box(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CircleShape).background(cardBg()).padding(horizontal = 22.dp, vertical = 15.dp)) {
+        Box(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(KomaPill).background(cardBg()).padding(horizontal = 22.dp, vertical = 15.dp)) {
             Field(q, { q = it }, "Search city, country or zone", Modifier.fillMaxWidth())
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -905,11 +908,11 @@ private fun ConverterPage(state: HomeState, onBack: () -> Unit, openPicker: (((S
             item(key = "when") {
                 Column(Modifier.fillMaxWidth().clip(Big).background(cardBg()).padding(horizontal = 18.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(deepBg()).clickable { date = date.minusDays(1) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(44.dp).clip(KomaPill).background(deepBg()).clickable { date = date.minusDays(1) }, contentAlignment = Alignment.Center) {
                             Glyph("back", pal.onGround, 20.dp, 2.4f)
                         }
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Label(date.format(dateFmt).uppercase(), bold = true) }
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(deepBg()).clickable { date = date.plusDays(1) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(44.dp).clip(KomaPill).background(deepBg()).clickable { date = date.plusDays(1) }, contentAlignment = Alignment.Center) {
                             Box(Modifier.graphicsLayer(rotationZ = 180f)) { Glyph("back", pal.onGround, 20.dp, 2.4f) }
                         }
                     }
@@ -1297,7 +1300,7 @@ private fun TimerPage(state: HomeState) {
                 listOf(1, 5, 10, 15, 20, 30, 45, 60, 90, 120).forEach { mins ->
                     val on = totalSec == mins * 60L
                     Box(
-                        Modifier.height(44.dp).clip(CircleShape).background(if (on) pal.onGround else cardBg())
+                        Modifier.height(44.dp).clip(KomaPill).background(if (on) pal.onGround else cardBg())
                             .clickable { set(mins / 60, mins % 60, 0) }.padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1370,6 +1373,9 @@ internal fun ClockSettingsPage(state: HomeState, onBack: () -> Unit) {
                 prefs.snoozeMax.toString(), "Most snoozes per alarm",
             ) { prefs.snoozeMax = it.toInt() }
             SwitchRow("Timer turns off by itself", "Close a finished timer after a minute.", prefs.autoStopTimer) { prefs.autoStopTimer = it }
+        }
+        Group("DISPLAY", "For the dim Focus and Bedtime pages.") {
+            SwitchRow("Always-on display", "When the screen goes off during Focus or Bedtime, show the dim page for 10 seconds. Off: the screen just goes off.", prefs.aod) { prefs.aod = it }
         }
         Group("HEADS-UP", "A notice before an alarm or a focus routine starts.") {
             Dropdown(
@@ -1459,36 +1465,84 @@ private fun VolumeRow(state: HomeState) {
         }
     }
     val cur by rememberUpdatedState(vol)
+    var wanted by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
     fun set(v: Int) {
+        wanted = v.coerceIn(0, max)
         try {
-            am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, v.coerceIn(0, max), 0)
+            am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, wanted, 0)
         } catch (e: Exception) {
+            android.widget.Toast.makeText(ctx, "The phone would not change its alarm volume", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    // Letting go shows the phone's own volume panel (proof that it really changed) and plays the alarm tone for a moment at that level.
+    fun done() {
+        val want = if (wanted >= 0) wanted else cur
+        try {
+            am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, want.coerceIn(0, max), android.media.AudioManager.FLAG_SHOW_UI)
+        } catch (e: Exception) {
+        }
+        if (am.getStreamVolume(android.media.AudioManager.STREAM_ALARM) != want.coerceIn(0, max)) {
+            android.widget.Toast.makeText(ctx, "Android did not accept that volume. Check Do Not Disturb.", android.widget.Toast.LENGTH_LONG).show()
+        } else if (want > 0) {
+            previewAlarmTone(ctx)
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 BasicText("Alarm volume", style = bodyStyle(pal.onGround, 17, medium = true))
-                Label("SAME AS THE PHONE'S ALARM VOLUME")
+                Label("THE PHONE'S ALARM VOLUME / FOR ALARMS AND TIMERS")
             }
             BasicText(if (vol == 0) "OFF" else "$vol / $max", style = monoStyle(pal.onGround, 12, bold = true))
         }
-        Row(
-            Modifier.fillMaxWidth().height(46.dp)
-                .pointerInput(max) {
-                    detectTapGestures { o ->
-                        val v = ((o.x / size.width) * max).toInt() + 1
-                        set(if (v == cur && v == 1) 0 else v)
-                    }
+        SegBar(vol, max, { set(it) }, { done() }, Modifier.fillMaxWidth())
+    }
+}
+
+private var preview: android.media.Ringtone? = null
+
+/** A short sample of the alarm tone, on the alarm volume, so the new level can be heard. */
+private fun previewAlarmTone(ctx: Context) {
+    try {
+        preview?.stop()
+        val uri = app.koma.launcher.data.RingPrefs.uri(app.koma.launcher.data.RingPrefs.tone(ctx, false))
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val r = RingtoneManager.getRingtone(ctx, uri) ?: return
+        r.audioAttributes = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        preview = r
+        r.play()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { r.stop() } catch (e: Exception) { } }, 1500L)
+    } catch (e: Exception) {
+    }
+}
+
+/** A row of squares you tap or drag across to pick a level from 0 to [max]. [onDone] runs when the finger lifts. */
+@Composable
+internal fun SegBar(
+    value: Int, max: Int, onSet: (Int) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier,
+    on: Color? = null, off: Color? = null,
+) {
+    val pal = LocalPalette.current
+    val cur by rememberUpdatedState(value)
+    val set by rememberUpdatedState(onSet)
+    val done by rememberUpdatedState(onDone)
+    Row(
+        modifier.height(46.dp)
+            .pointerInput(max) {
+                detectTapGestures { o ->
+                    val v = ((o.x / size.width) * max).toInt() + 1
+                    set(if (v == cur && v == 1) 0 else v.coerceIn(1, max))
+                    done()
                 }
-                .pointerInput(max) {
-                    detectHorizontalDragGestures { change, _ -> set(((change.position.x / size.width) * max).toInt() + 1) }
-                },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            for (i in 1..max) {
-                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(if (i <= vol) pal.tiles[0] else deepBg()))
             }
+            .pointerInput(max) {
+                detectHorizontalDragGestures(onDragEnd = { done() }) { change, _ -> set((((change.position.x / size.width) * max).toInt() + 1).coerceIn(1, max)) }
+            },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (i in 1..max) {
+            Box(Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(10.dp)).background(if (i <= value) (on ?: pal.tiles[0]) else (off ?: deepBg())))
         }
     }
 }

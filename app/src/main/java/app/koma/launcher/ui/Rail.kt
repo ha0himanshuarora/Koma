@@ -85,14 +85,17 @@ fun EdgeStrips(state: HomeState) {
                 val sw = with(d) { stripW.toPx() }.toInt()
                 val top = bandTop.toInt()
                 val bottom = (bandTop + bandPx).toInt().coerceAtMost(hPx.toInt())
-                view.systemGestureExclusionRects = listOf(
-                    android.graphics.Rect(0, top, sw, bottom),
-                    android.graphics.Rect(wPx - sw, top, wPx, bottom),
+                GestureZones.set(
+                    view, "rail",
+                    listOf(
+                        android.graphics.Rect(0, top, sw, bottom),
+                        android.graphics.Rect(wPx - sw, top, wPx, bottom),
+                    ),
                 )
             }
         }
         DisposableEffect(Unit) {
-            onDispose { if (Build.VERSION.SDK_INT >= 29) view.systemGestureExclusionRects = emptyList() }
+            onDispose { GestureZones.clear(view, "rail") }
         }
     }
 }

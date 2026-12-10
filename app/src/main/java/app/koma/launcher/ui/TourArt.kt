@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,26 +46,26 @@ private fun pingPong(t: Float): Float = if (t < 0.5f) t * 2f else (1f - t) * 2f
 private fun Finger(modifier: Modifier = Modifier, press: Float = 0f) {
     val pal = LocalPalette.current
     Box(modifier.size(30.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size((14 + 16 * press).dp).clip(CircleShape).background(pal.ink.copy(alpha = 0.22f * (1f - press))))
-        Box(Modifier.size(14.dp).clip(CircleShape).background(pal.ink.copy(alpha = 0.9f)).border(2.dp, pal.ground, CircleShape))
+        Box(Modifier.size((14 + 16 * press).dp).clip(KomaPill).background(pal.ink.copy(alpha = 0.22f * (1f - press))))
+        Box(Modifier.size(14.dp).clip(KomaPill).background(pal.ink.copy(alpha = 0.9f)).border(2.dp, pal.ground, KomaPill))
     }
 }
 
 @Composable
 private fun PhoneFrame(width: Dp = 120.dp, height: Dp = 214.dp, content: @Composable BoxScope.() -> Unit) {
     val pal = LocalPalette.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = KomaCorner(18.dp)
     Box(Modifier.width(width).height(height).clip(shape).background(pal.ground).border(2.dp, pal.ink.copy(alpha = 0.85f), shape), content = content)
 }
 
 @Composable
 private fun MiniTile(modifier: Modifier, color: androidx.compose.ui.graphics.Color, content: @Composable BoxScope.() -> Unit = {}) {
-    Box(modifier.background(color, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center, content = content)
+    Box(modifier.background(color, KomaCorner(8.dp)), contentAlignment = Alignment.Center, content = content)
 }
 
 @Composable
 private fun Bar(w: Dp, alpha: Float = 0.35f, on: androidx.compose.ui.graphics.Color = LocalPalette.current.onGround) {
-    Box(Modifier.width(w).height(5.dp).clip(CircleShape).background(on.copy(alpha = alpha)))
+    Box(Modifier.width(w).height(5.dp).clip(KomaPill).background(on.copy(alpha = alpha)))
 }
 
 /** The home grid, drawn small: a clock, weather, music and notes tile and a row of apps. */
@@ -86,12 +84,12 @@ private fun MockGrid(selected: Boolean = false, grow: Float = 0f, tap: Float = -
         Row(Modifier.fillMaxWidth().height(46.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(Modifier.weight(1f + grow * 0.8f).fillMaxHeight()) {
                 MiniTile(
-                    Modifier.fillMaxSize().then(if (selected) Modifier.border(1.5.dp, pal.onGround, RoundedCornerShape(8.dp)) else Modifier),
+                    Modifier.fillMaxSize().then(if (selected) Modifier.border(1.5.dp, pal.onGround, KomaCorner(8.dp)) else Modifier),
                     c[2 % c.size],
                 ) { Glyph("music", pal.ink, 16.dp, 1.7f) }
                 if (selected) {
                     for (a in listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)) {
-                        Box(Modifier.align(a).offset(x = if (a == Alignment.TopStart || a == Alignment.BottomStart) (-3).dp else 3.dp, y = if (a == Alignment.TopStart || a == Alignment.TopEnd) (-3).dp else 3.dp).size(7.dp).clip(CircleShape).background(pal.onGround))
+                        Box(Modifier.align(a).offset(x = if (a == Alignment.TopStart || a == Alignment.BottomStart) (-3).dp else 3.dp, y = if (a == Alignment.TopStart || a == Alignment.TopEnd) (-3).dp else 3.dp).size(7.dp).clip(KomaPill).background(pal.onGround))
                     }
                     Finger(Modifier.align(Alignment.CenterEnd).offset(x = 12.dp))
                 }
@@ -125,18 +123,18 @@ private fun MockEdit() {
     PhoneFrame {
         Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.18f)))
+                Box(Modifier.size(12.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.18f)))
                 Box(Modifier.weight(1f)) { Bar(40.dp, 0.5f) }
-                Box(Modifier.clip(CircleShape).background(pal.tiles[0]).padding(horizontal = 6.dp, vertical = 2.dp)) { BasicText("DONE", style = monoStyle(pal.ink, 5, bold = true)) }
+                Box(Modifier.clip(KomaPill).background(pal.tiles[0]).padding(horizontal = 6.dp, vertical = 2.dp)) { BasicText("DONE", style = monoStyle(pal.ink, 5, bold = true)) }
             }
             MockGrid(selected = true, grow = g)
             Box(Modifier.weight(1f))
             Row(
-                Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.12f)).padding(horizontal = 5.dp),
+                Modifier.fillMaxWidth().height(24.dp).clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.12f)).padding(horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Box(Modifier.clip(CircleShape).background(pal.tiles[0]).padding(horizontal = 7.dp, vertical = 3.dp)) { BasicText("+", style = monoStyle(pal.ink, 7, bold = true)) }
-                Box(Modifier.clip(CircleShape).background(pal.onGround).padding(horizontal = 6.dp, vertical = 3.dp)) { BasicText("OPTIONS", style = monoStyle(pal.ground, 5, bold = true)) }
+                Box(Modifier.clip(KomaPill).background(pal.tiles[0]).padding(horizontal = 7.dp, vertical = 3.dp)) { BasicText("+", style = monoStyle(pal.ink, 7, bold = true)) }
+                Box(Modifier.clip(KomaPill).background(pal.onGround).padding(horizontal = 6.dp, vertical = 3.dp)) { BasicText("OPTIONS", style = monoStyle(pal.ground, 5, bold = true)) }
             }
         }
     }
@@ -150,7 +148,7 @@ private fun MockDrawer(width: Dp = 120.dp, height: Dp = 214.dp) {
     PhoneFrame(width, height) {
         Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 18.dp, top = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(pal.tiles[0]))
+                Box(Modifier.size(9.dp).clip(KomaCorner(3.dp)).background(pal.tiles[0]))
                 Bar(38.dp, 0.6f)
             }
             repeat(7) { i ->
@@ -164,7 +162,7 @@ private fun MockDrawer(width: Dp = 120.dp, height: Dp = 214.dp) {
         Column(Modifier.align(Alignment.CenterEnd).padding(end = 5.dp).fillMaxHeight(0.7f), verticalArrangement = Arrangement.SpaceBetween) {
             repeat(10) { i ->
                 val lit = (pos * 9f).toInt() == i
-                Box(Modifier.size(if (lit) 6.dp else 4.dp).clip(CircleShape).background(if (lit) pal.tiles[0] else pal.onGround.copy(alpha = 0.4f)))
+                Box(Modifier.size(if (lit) 6.dp else 4.dp).clip(KomaPill).background(if (lit) pal.tiles[0] else pal.onGround.copy(alpha = 0.4f)))
             }
         }
         Finger(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (30 + 110 * pos).dp))
@@ -179,14 +177,14 @@ private fun MockSearch(width: Dp = 120.dp, height: Dp = 214.dp) {
         MockGrid(modifier = Modifier.fillMaxSize().padding(8.dp).alpha(0.3f))
         Column(Modifier.align(Alignment.BottomCenter).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(pal.tiles[1 % pal.tiles.size]).padding(7.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(10.dp)).background(pal.tiles[1 % pal.tiles.size]).padding(7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Glyph("calc", pal.ink, 12.dp, 1.6f)
                 BasicText("12 x 8 = 96", style = monoStyle(pal.ink, 6, bold = true))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(15.dp).clip(CircleShape).background(pal.tiles[2 % pal.tiles.size]))
+                Box(Modifier.size(15.dp).clip(KomaPill).background(pal.tiles[2 % pal.tiles.size]))
                 Bar(44.dp, 0.5f)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -194,7 +192,7 @@ private fun MockSearch(width: Dp = 120.dp, height: Dp = 214.dp) {
                 Bar(34.dp, 0.5f)
             }
             Row(
-                Modifier.fillMaxWidth().height(24.dp).clip(CircleShape).background(pal.tiles[4 % pal.tiles.size]).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().height(24.dp).clip(KomaPill).background(pal.tiles[4 % pal.tiles.size]).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Glyph("search", pal.ink, 11.dp, 1.8f)
@@ -216,7 +214,7 @@ private fun MockApps() {
                 val back = 2 - idx
                 Column(
                     Modifier.offset(x = (back * 5).dp, y = (back * 22 + t * 3 * back).dp).fillMaxWidth(0.88f).height(104.dp)
-                        .clip(RoundedCornerShape(12.dp)).background(c[ci % c.size]).border(1.5.dp, pal.ground, RoundedCornerShape(12.dp)).padding(9.dp),
+                        .clip(KomaCorner(12.dp)).background(c[ci % c.size]).border(1.5.dp, pal.ground, KomaCorner(12.dp)).padding(9.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -237,12 +235,12 @@ private fun MockSettings() {
     val c = pal.tiles
     PhoneFrame {
         Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(10.dp)).background(c[0]).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(34.dp).clip(KomaCorner(10.dp)).background(c[0]).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText("Koma", style = dispStyle(pal.ink, 14))
             }
             listOf("widget", "palette", "type", "all", "settings").forEachIndexed { i, g ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(pal.onGround.copy(alpha = 0.09f)).padding(5.dp),
+                    Modifier.fillMaxWidth().clip(KomaCorner(9.dp)).background(pal.onGround.copy(alpha = 0.09f)).padding(5.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     MiniTile(Modifier.size(17.dp), c[(i + 1) % c.size]) { Glyph(g, pal.ink, 10.dp, 1.6f) }
@@ -250,7 +248,7 @@ private fun MockSettings() {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                c.take(5).forEach { Box(Modifier.size(15.dp).clip(CircleShape).background(it)) }
+                c.take(5).forEach { Box(Modifier.size(15.dp).clip(KomaPill).background(it)) }
             }
         }
     }

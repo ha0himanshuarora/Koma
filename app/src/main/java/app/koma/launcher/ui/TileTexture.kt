@@ -168,10 +168,17 @@ private fun textureBlock(
     val h = size.height
     val dp = density
     // The shape's own outline, so panels with unequal corners are followed exactly; [corner] is its smallest radius, for the insets.
-    val rr = (shape.createOutline(size, layoutDirection, this) as? androidx.compose.ui.graphics.Outline.Rounded)?.roundRect
-        ?: androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))
-    val corner = minOf(rr.topLeftCornerRadius.x, rr.topRightCornerRadius.x, rr.bottomLeftCornerRadius.x, rr.bottomRightCornerRadius.x)
-    val clip = Path().apply { addRoundRect(rr) }
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val clip = when (outline) {
+        is androidx.compose.ui.graphics.Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+        is androidx.compose.ui.graphics.Outline.Generic -> outline.path
+        is androidx.compose.ui.graphics.Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+    }
+    val corner = (shape as? KomaShape)?.minRadius(size, dp)
+        ?: (outline as? androidx.compose.ui.graphics.Outline.Rounded)?.roundRect?.let {
+            minOf(it.topLeftCornerRadius.x, it.topRightCornerRadius.x, it.bottomLeftCornerRadius.x, it.bottomRightCornerRadius.x)
+        }
+        ?: 15.6.dp.toPx()
     val rnd = java.util.Random(seed.toLong() * 7919L + 13L)
     val metal = style == "metal"
     val wood = style == "wood"

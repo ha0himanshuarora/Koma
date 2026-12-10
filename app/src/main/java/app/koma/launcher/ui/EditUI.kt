@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.height
@@ -71,7 +69,7 @@ fun EditTopBar(state: HomeState) {
 private fun BarIcon(glyph: String, size: Int = 40, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val pal = LocalPalette.current
     Box(
-        modifier.size(size.dp).clip(CircleShape).background(pal.ground.copy(alpha = 0.9f)).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
+        modifier.size(size.dp).clip(KomaPill).background(pal.ground.copy(alpha = 0.9f)).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, pal.onGround, (size / 2).dp, 2.2f) }
 }
@@ -86,7 +84,7 @@ fun EditBar(state: HomeState) {
     val sel = state.tiles.firstOrNull { it.id == state.selectedId }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(
-            Modifier.tourTarget("edit_bar").fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(pal.ground.copy(alpha = 0.9f)).background(pal.onGround.copy(alpha = 0.1f)).padding(8.dp),
+            Modifier.tourTarget("edit_bar").fillMaxWidth().clip(KomaCorner(28.dp)).background(pal.ground.copy(alpha = 0.9f)).background(pal.onGround.copy(alpha = 0.1f)).padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -133,7 +131,7 @@ fun TileStyleSheet(state: HomeState) {
         // One line, like the date stepper in Stats: back, the style's name, forward. The tiles behind change as you step.
         val at = TILE_STYLES.indexOfFirst { it.first == prefs.tileStyle }.coerceAtLeast(0)
         val step = { d: Int -> prefs.tileStyle = TILE_STYLES[(at + d + TILE_STYLES.size) % TILE_STYLES.size].first }
-        val shape = RoundedCornerShape(40.dp)
+        val shape = KomaCorner(40.dp)
         val line = pal.onGround.copy(alpha = 0.28f)
         Row(Modifier.fillMaxWidth().height(64.dp).clip(shape).border(1.dp, line, shape)) {
             Box(Modifier.weight(1f).fillMaxHeight().clickable { step(-1) }, contentAlignment = Alignment.Center) { Glyph("back", pal.onGround, 24.dp, 2.4f) }
@@ -179,7 +177,7 @@ fun GridSheet(state: HomeState) {
                     repeat(state.gridRows) { r ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             repeat(state.gridCols) { c ->
-                                Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(3.dp)).background(pal.tiles[(r + c) % pal.tiles.size].copy(alpha = 0.85f)))
+                                Box(Modifier.weight(1f).height(10.dp).clip(KomaCorner(3.dp)).background(pal.tiles[(r + c) % pal.tiles.size].copy(alpha = 0.85f)))
                             }
                         }
                     }
@@ -194,7 +192,7 @@ fun GridSheet(state: HomeState) {
 private fun MiniBtn(glyph: String, rotate: Float = 0f, onClick: () -> Unit) {
     val pal = LocalPalette.current
     Box(
-        Modifier.size(32.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
+        Modifier.size(32.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.12f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.graphicsLayer { rotationZ = rotate }) { Glyph(glyph, pal.onGround, 16.dp, 2.4f) }
@@ -209,7 +207,7 @@ fun TileSheet(state: HomeState, tile: Tile) {
     Sheet(onDismiss = close, header = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(if (tile.color >= 0) pal.all[tile.color % pal.all.size] else pal.tiles[0]),
+                Modifier.size(42.dp).clip(KomaCorner(14.dp)).background(if (tile.color >= 0) pal.all[tile.color % pal.all.size] else pal.tiles[0]),
                 contentAlignment = Alignment.Center,
             ) { Glyph(if (tile.glyph.isNotEmpty()) tile.glyph else kindGlyph(tile.kind), pal.ink, 22.dp, 2f) }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -280,7 +278,7 @@ private fun KindOptions(state: HomeState, tile: Tile) {
                             value = c.text,
                             onChange = { save(c.copy(text = it.take(14))) },
                             hint = "A word, a name, anything",
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
                         )
                     }
                     ChipRow(app.koma.launcher.data.Words.ideas.map { it to it }, c.text, title = "Need an idea?") { save(c.copy(text = it)) }
@@ -326,7 +324,7 @@ private fun KindOptions(state: HomeState, tile: Tile) {
                         value = app.koma.launcher.data.Countdown.rawName(tile.arg),
                         onChange = { state.setArg(tile.id, app.koma.launcher.data.Countdown.make(d, it.take(20))) },
                         hint = "What are you counting down to?",
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
                     )
                 }
                 ListRow("Date", d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")), onClick = {
@@ -388,7 +386,7 @@ private fun KindOptions(state: HomeState, tile: Tile) {
                         onChange = { save(c.copy(text = it.take(120))) },
                         hint = "A quote, a name, anything",
                         singleLine = false,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
                     )
                 }
                 if (c.text.isNotBlank()) {
@@ -427,7 +425,7 @@ fun PickerSheet(state: HomeState) {
         BasicText(if (stackOn != null) "STACK WITH" else "ADD COMPONENT", style = dispStyle(pal.onGround, 22))
         BasicText(if (stackOn != null) "ONLY TILES THAT FIT THE STACK'S SIZE" else "TAP TO PLACE / RESIZE AFTERWARDS IN EDIT MODE", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 9))
         Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(16.dp)).background(pal.onGround.copy(alpha = 0.1f)).padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(top = 4.dp).clip(KomaCorner(16.dp)).background(pal.onGround.copy(alpha = 0.1f)).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Glyph("search", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f)
@@ -489,7 +487,7 @@ fun PickerSheet(state: HomeState) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEachIndexed { c, kind ->
                     Column(
-                        Modifier.weight(1f).heightIn(min = 118.dp).clip(RoundedCornerShape(20.dp)).background(pal.tiles[(r * 2 + c) % n])
+                        Modifier.weight(1f).heightIn(min = 118.dp).clip(KomaCorner(20.dp)).background(pal.tiles[(r * 2 + c) % n])
                             .clickable { choose(kind) }.padding(14.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -615,7 +613,7 @@ private fun PlaceSearch(state: HomeState, second: Boolean) {
         }
         GroupPad {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Glyph("search", pal.onGround.copy(alpha = 0.6f), 18.dp, 2f)
@@ -665,11 +663,11 @@ private fun StackSection(state: HomeState, tile: Tile) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { openId = if (isOpen) null else c.id }.padding(vertical = 6.dp),
+                    Modifier.weight(1f).clip(KomaCorner(10.dp)).clickable { openId = if (isOpen) null else c.id }.padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier.size(28.dp).clip(RoundedCornerShape(9.dp))
+                        Modifier.size(28.dp).clip(KomaCorner(9.dp))
                             .background(if (c.color >= 0) pal.all[c.color % pal.all.size] else pal.tiles[stackSlot(tile, i) % pal.tiles.size]),
                         contentAlignment = Alignment.Center,
                     ) { Glyph(if (c.glyph.isNotEmpty()) c.glyph else kindGlyph(c.kind), pal.ink, 16.dp, 2f) }
@@ -711,7 +709,7 @@ private fun StackSection(state: HomeState, tile: Tile) {
 private fun PositionGrid(selected: Int, onPick: (Int) -> Unit) {
     val pal = LocalPalette.current
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(8.dp),
+        Modifier.clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (r in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -719,7 +717,7 @@ private fun PositionGrid(selected: Int, onPick: (Int) -> Unit) {
                 val i = r * 3 + cI
                 Box(Modifier.size(30.dp).clickable { onPick(i) }, contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.size(if (i == selected) 14.dp else 8.dp).clip(CircleShape)
+                        Modifier.size(if (i == selected) 14.dp else 8.dp).clip(KomaPill)
                             .background(if (i == selected) pal.tiles[0] else pal.onGround.copy(alpha = 0.3f)),
                     )
                 }

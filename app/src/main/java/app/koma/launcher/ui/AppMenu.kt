@@ -30,8 +30,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -102,7 +100,7 @@ private fun NoteCard(state: HomeState, n: AppNote, tone: Color, onOpen: () -> Un
         } else Toast.makeText(ctx, "Could not send. Open the app to reply.", Toast.LENGTH_SHORT).show()
     }
     val frac = (abs(dx.value) / width).coerceIn(0f, 1f)
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }) {
+    Box(Modifier.fillMaxWidth().clip(KomaCorner(20.dp)).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }) {
         Row(
             Modifier.matchParentSize().padding(horizontal = 22.dp).graphicsLayer { alpha = (frac * 3f).coerceAtMost(1f) },
             verticalAlignment = Alignment.CenterVertically,
@@ -117,7 +115,7 @@ private fun NoteCard(state: HomeState, n: AppNote, tone: Color, onOpen: () -> Un
                 .offset { androidx.compose.ui.unit.IntOffset(dx.value.toInt(), 0) }
                 .graphicsLayer { alpha = 1f - 0.7f * frac }
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(KomaCorner(20.dp))
                 .background(deepBg())
                 .then(
                     if (n.clearable) Modifier.pointerInput(n.key) {
@@ -143,7 +141,7 @@ private fun NoteCard(state: HomeState, n: AppNote, tone: Color, onOpen: () -> Un
                 Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(tone), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(38.dp).clip(KomaPill).background(tone), contentAlignment = Alignment.Center) {
                     BasicText(
                         (n.title.trim().firstOrNull { it.isLetterOrDigit() } ?: '•').uppercase(),
                         style = dispStyle(pal.ink, 18),
@@ -168,7 +166,7 @@ private fun NoteCard(state: HomeState, n: AppNote, tone: Color, onOpen: () -> Un
                     bitmap = pic.asImageBitmap(),
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).height(150.dp).clip(RoundedCornerShape(14.dp)),
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).height(150.dp).clip(KomaCorner(14.dp)),
                 )
             }
             if (replying) {
@@ -176,7 +174,7 @@ private fun NoteCard(state: HomeState, n: AppNote, tone: Color, onOpen: () -> Un
                     Modifier.fillMaxWidth().padding(start = 30.dp, end = 14.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f).clip(CircleShape).background(surfaceColor(0.1f)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Box(Modifier.weight(1f).clip(KomaPill).background(surfaceColor(0.1f)).padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Field(text, { text = it }, "Reply", Modifier.fillMaxWidth().focusRequester(focus), onDone = { send() })
                     }
                     Spacer(Modifier.width(8.dp))
@@ -239,9 +237,9 @@ fun AppPopup(state: HomeState, app: AppInfo, anchorY: Float, onClose: () -> Unit
                 .fillMaxWidth()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
         ) {
-            val inner = RoundedCornerShape(20.dp)
+            val inner = KomaCorner(20.dp)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(cardBg()).padding(10.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(30.dp)).background(cardBg()).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
@@ -251,7 +249,7 @@ fun AppPopup(state: HomeState, app: AppInfo, anchorY: Float, onClose: () -> Unit
                     AppIcon(state.icons, app, 48.dp, bg = pal.all[abs(app.key.hashCode()) % pal.all.size], ink = pal.ink, line = pal.onGround)
                     Spacer(Modifier.width(14.dp))
                     BasicText(app.label, style = dispStyle(pal.onGround, 24), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(38.dp).clip(CircleShape).background(tone(0)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(38.dp).clip(KomaPill).background(tone(0)), contentAlignment = Alignment.Center) {
                         Glyph("arrow", pal.ink, 18.dp, 2.2f)
                     }
                 }
@@ -278,7 +276,7 @@ fun AppPopup(state: HomeState, app: AppInfo, anchorY: Float, onClose: () -> Unit
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.size(26.dp).clip(CircleShape).background(tone(row * 2 + j + 2)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(26.dp).clip(KomaPill).background(tone(row * 2 + j + 2)), contentAlignment = Alignment.Center) {
                                     Glyph("arrow", pal.ink, 13.dp, 2.2f)
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -295,7 +293,7 @@ fun AppPopup(state: HomeState, app: AppInfo, anchorY: Float, onClose: () -> Unit
                     ) {
                         extra.take(5).forEach { a ->
                             Column(
-                                Modifier.clip(RoundedCornerShape(14.dp)).clickable { state.launchThenHome(a.key); onClose() }.padding(2.dp),
+                                Modifier.clip(KomaCorner(14.dp)).clickable { state.launchThenHome(a.key); onClose() }.padding(2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 AppIcon(state.icons, a, 44.dp, bg = pal.all[abs(a.key.hashCode()) % pal.all.size], ink = pal.ink, line = pal.onGround)
@@ -348,7 +346,7 @@ fun AppSheet(state: HomeState, app: AppInfo, onClose: () -> Unit, onEdit: () -> 
             @Composable
             fun Quick(i: Int, glyph: String, name: String, onClick: () -> Unit) {
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(t(i)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+                    Modifier.weight(1f).clip(KomaCorner(18.dp)).background(t(i)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Glyph(glyph, pal.ink, 24.dp, 2f)
@@ -397,7 +395,7 @@ fun AppSheet(state: HomeState, app: AppInfo, onClose: () -> Unit, onEdit: () -> 
                     state.folders.forEach { f ->
                         val inIt = f.items.any { !it.widget && it.arg == app.key }
                         Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(if (inIt) t(4) else pal.onGround.copy(alpha = 0.1f))
+                            Modifier.clip(KomaCorner(50)).background(if (inIt) t(4) else pal.onGround.copy(alpha = 0.1f))
                                 .clickable { state.toggleFolderApp(f.id, app.key) }.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -406,7 +404,7 @@ fun AppSheet(state: HomeState, app: AppInfo, onClose: () -> Unit, onEdit: () -> 
                         }
                     }
                     Row(
-                        Modifier.clip(RoundedCornerShape(50)).background(t(0)).clickable { val f = state.newFolder(); state.toggleFolderApp(f.id, app.key) }
+                        Modifier.clip(KomaCorner(50)).background(t(0)).clickable { val f = state.newFolder(); state.toggleFolderApp(f.id, app.key) }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

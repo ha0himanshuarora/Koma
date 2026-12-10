@@ -81,7 +81,7 @@ internal fun launchKomaApp(ctx: Context, target: KomaApp, extras: (Intent) -> Un
 internal fun komaApps(state: HomeState): List<KomaApp> {
     val alarmsOn = state.clock.alarms.count { it.on }
     return listOf(
-        KomaApp("clock", "Clock", if (alarmsOn == 0) "Alarms, timer, focus" else "$alarmsOn alarm${if (alarmsOn == 1) "" else "s"} on", "n_alarm", listOf("alarm", "timer", "stopwatch", "focus", "world clock")) { state.openClock(0) },
+        KomaApp("clock", "Clock", if (alarmsOn == 0) "Alarms, timer, focus" else "$alarmsOn alarm${if (alarmsOn == 1) "" else "s"} on", "n_alarm", listOf("alarm", "timer", "stopwatch", "focus", "world clock", "sleep", "bedtime", "sounds")) { state.openClock(0) },
         KomaApp("notes", "Notes", "${state.notes.count { it.trashed == 0L && !it.archived }} notes", "note", listOf("note", "memo", "write")) { state.open(Screen.Notes) },
         KomaApp("reminders", "Reminders", "${state.tasks.count { !it.done }} open", "tasks", listOf("tasks", "todo", "to-do", "remind")) { state.open(Screen.Tasks) },
         KomaApp("settings", "Koma settings", "Looks, layout, gestures", "settings", listOf("settings", "preferences", "theme", "colour", "layout", "gestures", "icons", "fonts", "about", "koma")) { state.open(Screen.Settings) },

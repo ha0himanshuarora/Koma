@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,8 +64,8 @@ import java.time.temporal.ChronoUnit
 
 @Composable
 private fun BatteryBar(pct: Int, ink: Color, modifier: Modifier = Modifier) {
-    Box(modifier.height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.22f))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth((pct / 100f).coerceIn(0.04f, 1f)).clip(CircleShape).background(ink))
+    Box(modifier.height(4.dp).clip(KomaPill).background(ink.copy(alpha = 0.22f))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth((pct / 100f).coerceIn(0.04f, 1f)).clip(KomaPill).background(ink))
     }
 }
 
@@ -270,7 +268,7 @@ internal fun StepBtn(glyph: String, fg: Color, onFg: Color, size: androidx.compo
     val step by rememberUpdatedState(onStep)
     val scope = rememberCoroutineScope()
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.34f)).background(fg.copy(alpha = 0.16f))
+        Modifier.size(size).clip(KomaCorner(size * 0.34f)).background(fg.copy(alpha = 0.16f))
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     step()
@@ -291,7 +289,7 @@ internal fun StepBtn(glyph: String, fg: Color, onFg: Color, size: androidx.compo
 
 @Composable
 private fun RoundBtn(glyph: String, fg: Color, onFg: Color, size: androidx.compose.ui.unit.Dp, filled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.34f)).background(fg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(KomaCorner(size * 0.34f)).background(fg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Glyph(glyph, onFg, size * 0.46f, 2f, filled = filled)
     }
 }
@@ -299,7 +297,7 @@ private fun RoundBtn(glyph: String, fg: Color, onFg: Color, size: androidx.compo
 @Composable
 private fun PillBtn(text: String, fg: Color, onFg: Color, solid: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(12.dp)).background(if (solid) fg else fg.copy(alpha = 0.16f)).clickable(onClick = onClick),
+        modifier.clip(KomaCorner(12.dp)).background(if (solid) fg else fg.copy(alpha = 0.16f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { BasicText(text, style = label(if (solid) onFg else fg, 10.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 5.dp), softWrap = false) }
 }
@@ -435,8 +433,8 @@ fun TimerTile(state: HomeState, tileId: String, w: Int, h: Int, bg: Color, ink: 
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     BasicText(title, style = label(fg, 10.sp, bold = true), maxLines = 1)
                     TimeFit(time, fg, if (w >= 4) 34 else 28, Modifier.fillMaxWidth())
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(fg.copy(alpha = 0.25f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).clip(CircleShape).background(fg))
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(KomaPill).background(fg.copy(alpha = 0.25f))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).clip(KomaPill).background(fg))
                     }
                 }
                 if (idle) {
@@ -651,8 +649,8 @@ fun StopwatchTile(w: Int, h: Int, bg: Color, ink: Color) {
 @Composable
 private fun MiniToggle(on: Boolean, fg: Color, bg: Color, onChange: (Boolean) -> Unit) {
     Box(Modifier.clickable { onChange(!on) }.padding(horizontal = 4.dp, vertical = 7.dp)) {
-        Box(Modifier.width(36.dp).height(20.dp).clip(RoundedCornerShape(7.dp)).background(if (on) fg else fg.copy(alpha = 0.22f)).padding(3.dp)) {
-            Box(Modifier.size(14.dp).align(if (on) Alignment.CenterEnd else Alignment.CenterStart).clip(RoundedCornerShape(4.dp)).background(if (on) bg else fg.copy(alpha = 0.8f)))
+        Box(Modifier.width(36.dp).height(20.dp).clip(KomaCorner(7.dp)).background(if (on) fg else fg.copy(alpha = 0.22f)).padding(3.dp)) {
+            Box(Modifier.size(14.dp).align(if (on) Alignment.CenterEnd else Alignment.CenterStart).clip(KomaCorner(4.dp)).background(if (on) bg else fg.copy(alpha = 0.8f)))
         }
     }
 }
@@ -704,7 +702,7 @@ fun AlarmsTile(w: Int, h: Int, bg: Color, ink: Color, alarms: List<app.koma.laun
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     BasicText("ALARMS", style = label(ink, 10.sp, bold = true))
-                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Box(Modifier.clip(KomaCorner(8.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
                         BasicText(if (next != null) inText(next.second!!) else "NONE ON", style = label(ink, 9.sp, bold = true), maxLines = 1)
                     }
                 }
@@ -742,9 +740,9 @@ fun AlarmsTile(w: Int, h: Int, bg: Color, ink: Color, alarms: List<app.koma.laun
                             listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, d ->
                                 val lit = ringDays and (1 shl i) != 0
                                 Box(
-                                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
+                                    Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(8.dp))
                                         .background(if (lit) ink else ink.copy(alpha = 0.13f))
-                                        .then(if (i == todayBit) Modifier.border(1.5.dp, ink, RoundedCornerShape(8.dp)) else Modifier),
+                                        .then(if (i == todayBit) Modifier.border(1.5.dp, ink, KomaCorner(8.dp)) else Modifier),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     BasicText(d, style = label(if (lit) bg else ink.copy(alpha = 0.55f), 9.sp, bold = true), maxLines = 1)
@@ -754,7 +752,7 @@ fun AlarmsTile(w: Int, h: Int, bg: Color, ink: Color, alarms: List<app.koma.laun
                         if (h == 2 && w >= 3 && others.isNotEmpty()) {
                             others.take(if (w >= 4) 2 else 1).forEach { (a, _, on) ->
                                 Box(
-                                    Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = if (on) 0.18f else 0.08f))
+                                    Modifier.fillMaxHeight().clip(KomaCorner(8.dp)).background(ink.copy(alpha = if (on) 0.18f else 0.08f))
                                         .clickable { onToggle(a.id, !on) }.padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {

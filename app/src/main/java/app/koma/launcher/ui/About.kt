@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -52,7 +50,7 @@ internal fun versionText(): String = rememberBuild().name.let { if (it.isEmpty()
 
 @Composable
 private fun Chip(text: String, ink: Color) {
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 5.dp)) {
+    Box(Modifier.clip(KomaCorner(8.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 5.dp)) {
         BasicText(text, style = monoStyle(ink, 9, bold = true), maxLines = 1)
     }
 }
@@ -79,7 +77,7 @@ private fun AboutTile(word: String, cap: String, glyph: String, primary: Boolean
     val fg = if (primary) pal.ink else pal.onGround
     Box(modifier.height(92.dp).clip(TileShape).background(if (primary) pal.tiles[0] else cardBg()).clickable(onClick = onClick)) {
         Box(
-            Modifier.align(Alignment.TopEnd).padding(12.dp).size(30.dp).clip(CircleShape).background(if (primary) pal.ink else surfaceColor(0.14f)),
+            Modifier.align(Alignment.TopEnd).padding(12.dp).size(30.dp).clip(KomaPill).background(if (primary) pal.ink else surfaceColor(0.14f)),
             contentAlignment = Alignment.Center,
         ) { Glyph(glyph, if (primary) pal.tiles[0] else pal.onGround, 15.dp, 2.4f) }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 12.dp)) {
@@ -105,7 +103,7 @@ internal fun AboutPage(state: HomeState) {
     val t = pal.tiles
     val ctx = LocalContext.current
     val b = rememberBuild()
-    Page("About", "SETTINGS / SYSTEM", onBack = { state.settingsPage = "system" }) {
+    Page("About", "SETTINGS / SYSTEM", onBack = { state.settingsPage = "" }) {
         Hero(state) {
             BasicText("KOMA", style = monoStyle(pal.ink.copy(alpha = 0.7f), 10, bold = true))
             BasicText("A launcher made of tiles.", style = dispStyle(pal.ink, 32))
@@ -139,7 +137,7 @@ internal fun AboutPage(state: HomeState) {
         Group("AUTHOR") {
             GroupPad {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(52.dp).clip(CircleShape).background(t[3 % t.size]), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(52.dp).clip(KomaPill).background(t[3 % t.size]), contentAlignment = Alignment.Center) {
                         BasicText(AUTHOR.take(1).uppercase(), style = dispStyle(pal.ink, 26))
                     }
                     Column {

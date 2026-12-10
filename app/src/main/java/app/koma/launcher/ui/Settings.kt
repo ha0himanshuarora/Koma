@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -87,6 +85,7 @@ fun kindGlyph(k: Kind): String = when (k) {
     Kind.CALC -> "calc"
     Kind.KAPPS -> "all"
     Kind.ALARMS -> "alarm"
+    Kind.SLEEP -> "moon"
     Kind.SPACE -> "plus"
 }
 
@@ -108,7 +107,6 @@ fun SettingsScreen(state: HomeState) {
         "search" -> SearchPage(state)
         "looks" -> LooksPage(state)
         "gestures" -> GesturesPage(state)
-        "music" -> MusicStylePage(state)
         "weather" -> WeatherPage(state)
         "system" -> SystemPage(state)
         "limits" -> LimitsPage(state)
@@ -133,9 +131,9 @@ private fun HomePreview(state: HomeState, modifier: Modifier) {
     val pad = 6.dp
     val gap = 2.dp
     fun tone(c: app.koma.launcher.data.Tile, i: Int): Color = if (c.color >= 0) pal.all[c.color % pal.all.size] else t[i % t.size]
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(pal.ground).padding(pad), verticalArrangement = Arrangement.spacedBy(gap)) {
+    Column(modifier.clip(KomaCorner(14.dp)).background(pal.ground).padding(pad), verticalArrangement = Arrangement.spacedBy(gap)) {
         if (state.today) {
-            Box(Modifier.fillMaxWidth(0.6f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(pal.onGround.copy(alpha = 0.85f)))
+            Box(Modifier.fillMaxWidth(0.6f).height(10.dp).clip(KomaCorner(4.dp)).background(pal.onGround.copy(alpha = 0.85f)))
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val cw = (maxWidth - gap * (cols - 1)) / cols
@@ -147,17 +145,17 @@ private fun HomePreview(state: HomeState, modifier: Modifier) {
                     Modifier
                         .offset(x = (cw + gap) * c.col, y = (ch + gap) * c.row)
                         .size(width = cw * w + gap * (w - 1), height = ch * tile.h + gap * (tile.h - 1))
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(KomaCorner(4.dp))
                         .background(tone(tile, i)),
                 )
             }
         }
         if (state.today) {
-            Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(4.dp)).background(t[4 % t.size]))
+            Box(Modifier.fillMaxWidth().height(9.dp).clip(KomaCorner(4.dp)).background(t[4 % t.size]))
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.25f)))
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(3.dp)).background(pal.onGround.copy(alpha = 0.25f)))
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(3.dp)).background(pal.onGround.copy(alpha = 0.25f)))
+                Box(Modifier.weight(1f).height(8.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.25f)))
+                Box(Modifier.size(8.dp).clip(KomaCorner(3.dp)).background(pal.onGround.copy(alpha = 0.25f)))
+                Box(Modifier.size(8.dp).clip(KomaCorner(3.dp)).background(pal.onGround.copy(alpha = 0.25f)))
             }
         }
     }
@@ -181,26 +179,26 @@ private fun Hub(state: HomeState) {
             leading = { HomePreview(state, Modifier.width(78.dp).height(150.dp)) },
         )
         Box(Modifier.tourTarget("settings_home")) {
-            Group("HOME") {
-                ListRow("Home", (if (state.today) "Today" else "Classic") + " / layout, looks, cards", "widget", t[2 % t.size], onClick = { go("home") })
-                ListRow("Tutorial", "Replay the quick tour", "play", t[3 % t.size], onClick = {
-                    // Koma settings runs in a window of its own, which cannot show the tutorial: go back to the home screen and start it there.
-                    if (state.standaloneExit != null) { Visibility.pendingTour = true; state.goHome() } else state.tour.replay()
-                })
+            Group("APPEARANCE") {
+                ListRow("Home screen", (if (state.today) "Today" else "Classic") + " / layout, looks, theme", "widget", t[2 % t.size], onClick = { go("home") })
+                ListRow("App drawer", "${state.apps.size} apps / " + (IconStyles.styles.firstOrNull { it.first == state.prefs.iconStyle }?.second ?: "Default"), "all", t[0 % t.size], onClick = { go("apps") })
+                ListRow("Fonts", Fonts.choices.firstOrNull { it.first == state.prefs.font }?.second ?: "Koma default", "type", t[1 % t.size], onClick = { go("type") })
             }
         }
         Box(Modifier.tourTarget("settings_cards")) {
-        Group("CARDS") {
-            ListRow("Weather", "", "sun", t[1 % t.size], onClick = { go("weather") })
-            ListRow("Music", "", "music", t[2 % t.size], onClick = { go("music") })
-            ListRow("Calendar", "", "cal", t[1 % t.size], onClick = { go("calendar") })
-            ListRow("Fonts", Fonts.choices.firstOrNull { it.first == state.prefs.font }?.second ?: "Koma default", "type", t[1 % t.size], onClick = { go("type") })
-            ListRow("Search", (Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: "") + ", swipe up to search", "search", t[4 % t.size], onClick = { go("search") })
+            Group("CARDS") {
+                ListRow("Calendar", "", "cal", t[1 % t.size], onClick = { go("calendar") })
+                ListRow("Weather", "", "sun", t[2 % t.size], onClick = { go("weather") })
+                ListRow("Search", (Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: "") + ", swipe up to search", "search", t[4 % t.size], onClick = { go("search") })
+            }
         }
-        }
-        Group("APPS AND PHONE") {
-            ListRow("Apps", "${state.apps.size} apps / " + (IconStyles.styles.firstOrNull { it.first == state.prefs.iconStyle }?.second ?: "Default"), "all", t[2 % t.size], onClick = { go("apps") })
+        Group("SYSTEM") {
             ListRow("System", "", "settings", t[3 % t.size], onClick = { go("system") })
+            ListRow("Tutorial", "Replay the quick tour", "play", t[0 % t.size], onClick = {
+                // Koma settings runs in a window of its own, which cannot show the tutorial: go back to the home screen and start it there.
+                if (state.standaloneExit != null) { Visibility.pendingTour = true; state.goHome() } else state.tour.replay()
+            })
+            ListRow("About", versionText(), "info", t[4 % t.size], onClick = { go("about") })
         }
     }
 }
@@ -213,7 +211,7 @@ private fun HomePage(state: HomeState) {
     fun go(page: String) {
         state.settingsPage = page
     }
-    Page("Home", "SETTINGS", onBack = { state.settingsPage = "" }) {
+    Page("Home screen", "SETTINGS", onBack = { state.settingsPage = "" }) {
         PageHero(
             "HOME SCREEN",
             if (state.today) "Today" else "Classic",
@@ -261,7 +259,7 @@ private fun LimitsPage(state: HomeState) {
             all.associate { (p, l) -> p to try { AppLimits.usedMs(ctx, p, l) } catch (e: Exception) { 0L } }
         }
     }
-    Page("App limits", "SETTINGS", onBack = { state.settingsPage = "" }) {
+    Page("App limits", "SETTINGS / APP DRAWER", onBack = { state.settingsPage = "apps" }) {
         PageHero("APP LIMITS", if (all.isEmpty()) "None set" else "${all.size} with a limit", "An app locks when its daily time is used up.", state.palette.tiles[2 % state.palette.tiles.size])
         if (all.isEmpty()) {
             BasicText(
@@ -360,8 +358,8 @@ private fun ColourPage(state: HomeState) {
                         val lead = if (prefs.mainSeed in state.wallpaperSeeds.indices) prefs.mainSeed else 0
                         state.wallpaperSeeds.forEachIndexed { i, c ->
                             Box(
-                                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(Color(c))
-                                    .then(if (i == lead) Modifier.border(3.dp, pal.onGround, RoundedCornerShape(14.dp)) else Modifier)
+                                Modifier.weight(1f).height(48.dp).clip(KomaCorner(14.dp)).background(Color(c))
+                                    .then(if (i == lead) Modifier.border(3.dp, pal.onGround, KomaCorner(14.dp)) else Modifier)
                                     .clickable { state.theme { mainSeed = i; follow = true } },
                             )
                         }
@@ -384,7 +382,7 @@ private fun ColourPage(state: HomeState) {
                             pair.forEach { preset ->
                                 val p = preset.pick(state.dark)
                                 val on = prefs.paletteId == p.id
-                                val shape = RoundedCornerShape(20.dp)
+                                val shape = KomaCorner(20.dp)
                                 Column(
                                     Modifier.weight(1f).clip(shape).background(p.ground)
                                         .border(if (on) 3.dp else 1.dp, if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.14f), shape)
@@ -393,7 +391,7 @@ private fun ColourPage(state: HomeState) {
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        p.tiles.forEach { Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(8.dp)).background(it)) }
+                                        p.tiles.forEach { Box(Modifier.weight(1f).height(26.dp).clip(KomaCorner(8.dp)).background(it)) }
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         BasicText(p.name, style = bodyStyle(p.onGround, 14, medium = true), maxLines = 1, modifier = Modifier.weight(1f))
@@ -414,7 +412,7 @@ private fun ColourPage(state: HomeState) {
                             row.forEach { seed ->
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                     Box(
-                                        Modifier.size(44.dp).clip(CircleShape).background(Color(seed)).clickable {
+                                        Modifier.size(44.dp).clip(KomaPill).background(Color(seed)).clickable {
                                             state.theme { follow = false; paletteId = "custom"; customSeed = seed }
                                         },
                                         contentAlignment = Alignment.Center,
@@ -474,7 +472,7 @@ private fun FontPicker(state: HomeState, selected: String, top: List<Pair<String
         }
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(pal.onGround.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(KomaCorner(16.dp)).background(pal.onGround.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Glyph("search", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f)
@@ -496,7 +494,7 @@ private fun FontPicker(state: HomeState, selected: String, top: List<Pair<String
                 .clickable { onPick(id) }.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(pal.tiles[index % pal.tiles.size]), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(KomaPill).background(pal.tiles[index % pal.tiles.size]), contentAlignment = Alignment.Center) {
                 BasicText("Aa", style = TextStyle(fontFamily = fam, fontSize = 16.sp, color = pal.ink))
             }
             Spacer(Modifier.width(14.dp))
@@ -551,12 +549,12 @@ internal fun ClockStyleSettings(state: HomeState, onBack: () -> Unit, onFont: ()
                                 ClockTile(2, 2, pal.tiles[(row * 2 + col) % pal.tiles.size], pal.ink, id, prefs.clockSeconds)
                             }
                             if (on) Box(
-                                Modifier.align(Alignment.TopEnd).padding(10.dp).size(28.dp).clip(RoundedCornerShape(9.dp)).background(pal.onGround),
+                                Modifier.align(Alignment.TopEnd).padding(10.dp).size(28.dp).clip(KomaCorner(9.dp)).background(pal.onGround),
                                 contentAlignment = Alignment.Center,
                             ) { Glyph("check", pal.ground, 15.dp, 3f) }
                         }
                         Box(
-                            Modifier.padding(start = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) pal.onGround else Color.Transparent)
+                            Modifier.padding(start = 2.dp).clip(KomaCorner(8.dp)).background(if (on) pal.onGround else Color.Transparent)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) { BasicText(name, style = monoStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.6f), 10, bold = on)) }
                     }
@@ -602,7 +600,7 @@ internal fun ColumnScope.WeatherSettingsBody(state: HomeState) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { (mood, name) ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(16.dp)).background(pal.tiles[0])) {
+                                Box(Modifier.fillMaxWidth().height(70.dp).clip(KomaCorner(16.dp)).background(pal.tiles[0])) {
                                     Cat(mood = mood, cup = if (mood == "evening") "hot" else null, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp).size(width = 90.dp, height = 61.dp))
                                 }
                                 BasicText(name, style = monoStyle(pal.onGround.copy(alpha = 0.7f), 9))
@@ -619,43 +617,6 @@ internal fun ColumnScope.WeatherSettingsBody(state: HomeState) {
                 BasicText("Forecast and conditions come from Open-Meteo, which blends national weather models such as NOAA and DWD on a grid of roughly 11 km. They are model estimates for your spot, not a reading from a nearby station, so they can differ a little from a thermometer outside.", style = dim)
                 BasicText("Air quality comes from the Copernicus CAMS model through Open-Meteo, on the US AQI scale. Pressure is adjusted to sea level. Sunrise and sunset are worked out for your place.", style = dim)
                 BasicText("Koma asks for a fresh forecast at most every 20 minutes. Only your location rounded to about 1 km is sent, and nothing else.", style = dim)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MusicStylePage(state: HomeState) {
-    val pal = state.palette
-    val prefs = state.prefs
-    val sample = app.koma.launcher.data.NowPlaying("Vaaroon forever", "Anand Bhaskar", true, "", position = 70_000L, duration = 200_000L)
-    Page("Music", "SETTINGS", onBack = { state.settingsPage = "" }) {
-        PageHero("MUSIC STYLE", musicStyles.firstOrNull { it.first == prefs.musicStyle }?.second ?: "", "Tap a style to use it on every music tile.")
-        Group("MUSIC STYLE") {
-            GroupPad {
-                musicStyles.chunked(2).forEachIndexed { row, pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEachIndexed { col, (id, name) ->
-                            val on = prefs.musicStyle == id
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.fillMaxWidth().height(190.dp).clip(TileShape).clickable { state.setMusicStyle(id) }) {
-                                    Box(Modifier.fillMaxSize().alpha(if (on) 1f else 0.55f)) {
-                                        MusicTile(2, 2, pal.tiles[(row * 2 + col + 1) % pal.tiles.size], pal.ink, sample.title, sample.artist, true, {}, {}, {}, sample, {}, id)
-                                    }
-                                    if (on) Box(
-                                        Modifier.align(Alignment.TopEnd).padding(10.dp).size(28.dp).clip(RoundedCornerShape(9.dp)).background(pal.onGround),
-                                        contentAlignment = Alignment.Center,
-                                    ) { Glyph("check", pal.ground, 15.dp, 3f) }
-                                }
-                                Box(
-                                    Modifier.padding(start = 2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) pal.onGround else Color.Transparent)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                ) { BasicText(name, style = monoStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.6f), 10, bold = on)) }
-                            }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
             }
         }
     }
@@ -732,7 +693,7 @@ private fun LooksPage(state: HomeState) {
         Group("SAVE THIS LOOK", hint = "Layout, theme, fonts, icons and drawer. Android widgets are not kept.") {
             GroupPad {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(pal.onGround.copy(alpha = 0.08f)).padding(start = 16.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+                    Modifier.fillMaxWidth().clip(KomaCorner(50)).background(pal.onGround.copy(alpha = 0.08f)).padding(start = 16.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Field(name, { name = it }, "Name, for example Night desk", Modifier.weight(1f))
@@ -766,8 +727,8 @@ private fun LooksPage(state: HomeState) {
 private fun LookCard(state: HomeState, l: app.koma.launcher.data.Look, busy: Boolean, modifier: Modifier, onApply: () -> Unit, onDelete: () -> Unit) {
     val pal = state.palette
     val pv = androidx.compose.runtime.produceState<LookPreview?>(null, l.id) { value = state.loadLookPreview(l.id) }.value
-    Column(modifier.clip(RoundedCornerShape(22.dp)).background(surfaceColor()).clickable(enabled = !busy, onClick = onApply).padding(8.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(pv?.pal?.ground ?: pal.ground)) {
+    Column(modifier.clip(KomaCorner(22.dp)).background(surfaceColor()).clickable(enabled = !busy, onClick = onApply).padding(8.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(KomaCorner(16.dp)).background(pv?.pal?.ground ?: pal.ground)) {
             if (pv != null) {
                 if (pv.wall != null) {
                     androidx.compose.foundation.Image(pv.wall, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
@@ -806,7 +767,7 @@ private fun LookCard(state: HomeState, l: app.koma.launcher.data.Look, busy: Boo
                     style = monoStyle(pal.onGround.copy(alpha = 0.6f), 9), maxLines = 1,
                 )
             }
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).clip(KomaPill).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
                 Glyph("close", pal.onGround.copy(alpha = 0.6f), 16.dp, 2.2f)
             }
         }
@@ -816,7 +777,7 @@ private fun LookCard(state: HomeState, l: app.koma.launcher.data.Look, busy: Boo
 @Composable
 fun SmallIcon(glyph: String, onClick: () -> Unit) {
     val pal = LocalPalette.current
-    Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(34.dp).clip(KomaPill).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Glyph(glyph, pal.onGround.copy(alpha = 0.8f), 20.dp, 2f)
     }
 }
@@ -841,7 +802,7 @@ private fun AppsPage(state: HomeState) {
     var pending by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
         AppPage(
-            "Apps", "${state.apps.size} APPS / ${state.hiddenKeys.size} HIDDEN / ${state.folders.size} FOLDER${if (state.folders.size == 1) "" else "S"}",
+            "App drawer", "${state.apps.size} APPS / ${state.hiddenKeys.size} HIDDEN / ${state.folders.size} FOLDER${if (state.folders.size == 1) "" else "S"}",
             onBack = { state.settingsPage = "" },
             nav = {
                 PillNav(listOf("all" to "DRAWER", "palette" to "ICONS", "widget" to "FOLDERS", "search" to "HIDDEN"), tab) { tab = it }
@@ -931,7 +892,7 @@ private fun ColumnScope.IconsBody(state: HomeState, onPick: (String) -> Unit) {
         IconStyles.styles.forEach { (id, name) ->
             val on = prefs.iconStyle == id
             Column(
-                Modifier.width(92.dp).clip(RoundedCornerShape(20.dp))
+                Modifier.width(92.dp).clip(KomaCorner(20.dp))
                     .background(if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.1f))
                     .clickable { onPick(id) }.padding(horizontal = 8.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -993,7 +954,7 @@ private fun ColumnScope.HiddenBody(state: HomeState) {
         style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 13),
     )
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(pal.onGround.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(KomaCorner(16.dp)).background(pal.onGround.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Glyph("search", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f)
@@ -1109,13 +1070,13 @@ private fun CustomEngine(prefs: app.koma.launcher.data.Prefs) {
     Group("YOUR ADDRESS", hint = "Write the address of a search results page and put %s where the words you search for should go.") {
         GroupPad {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 14.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(16.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Field(prefs.customEngine, { prefs.customEngine = it }, "https://example.com/search?q=%s", Modifier.weight(1f), style = bodyStyle(pal.onGround, 15, medium = true))
                 if (prefs.customEngine.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.size(28.dp).clip(CircleShape).clickable { prefs.customEngine = "" }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(28.dp).clip(KomaPill).clickable { prefs.customEngine = "" }, contentAlignment = Alignment.Center) {
                         Glyph("close", pal.onGround.copy(alpha = 0.6f), 16.dp, 2.4f)
                     }
                 }
@@ -1134,7 +1095,7 @@ private fun CustomEngine(prefs: app.koma.launcher.data.Prefs) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 enginePresets.forEach { (n, u) ->
                     Box(
-                        Modifier.clip(CircleShape).border(1.5.dp, pal.onGround.copy(alpha = if (text == u) 0.8f else 0.2f), CircleShape)
+                        Modifier.clip(KomaPill).border(1.5.dp, pal.onGround.copy(alpha = if (text == u) 0.8f else 0.2f), KomaPill)
                             .clickable { prefs.customEngine = u }.padding(horizontal = 14.dp, vertical = 9.dp),
                     ) { BasicText(n.uppercase(), style = monoStyle(pal.onGround, 10, bold = true), maxLines = 1) }
                 }
@@ -1154,7 +1115,7 @@ private fun SearchPreview(engine: String) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("weather today", "news", "translate", "maps near me").forEach { text ->
                 Row(
-                    Modifier.clip(CircleShape).background(face).border(1.dp, edge, CircleShape).padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+                    Modifier.clip(KomaPill).background(face).border(1.dp, edge, KomaPill).padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Magnifier(pal.onGround.copy(alpha = 0.55f), 14.dp)
@@ -1164,7 +1125,7 @@ private fun SearchPreview(engine: String) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(face).border(1.dp, edge, RoundedCornerShape(50)).padding(start = 18.dp, end = 10.dp),
+            Modifier.fillMaxWidth().height(52.dp).clip(KomaCorner(50)).background(face).border(1.dp, edge, KomaCorner(50)).padding(start = 18.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Magnifier(pal.onGround.copy(alpha = 0.7f), 20.dp)
@@ -1201,9 +1162,6 @@ private fun SystemPage(state: HomeState) {
             ListRow("Location", "", "sun", t[0 % t.size], onClick = { state.request(Manifest.permission.ACCESS_COARSE_LOCATION) }, trailing = { Status(state.locationGranted, "ALLOWED", "ALLOW") })
             ListRow("Contacts", "", "users", t[1 % t.size], onClick = { state.request(Manifest.permission.READ_CONTACTS) }, trailing = { Status(state.contactsGranted, "ALLOWED", "ALLOW") })
             ListRow("Call log", "", "phone", t[2 % t.size], onClick = { state.request(Manifest.permission.READ_CALL_LOG) }, trailing = { Status(state.callsGranted, "ALLOWED", "ALLOW") })
-        }
-        Group("KOMA") {
-            ListRow("About", versionText(), "info", t[4 % t.size], onClick = { state.settingsPage = "about" })
         }
         Group("RESET") {
             ListRow("Reset home layout", "Notes and tasks stay", "trash", t[3 % t.size], onClick = { scope.launch { state.resetLayout() } })

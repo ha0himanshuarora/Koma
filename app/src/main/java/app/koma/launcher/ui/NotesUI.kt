@@ -22,8 +22,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -135,7 +133,7 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
             val chips = labels.map { "label:$it" to it }
             val searchBox: @Composable () -> Unit = {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(surfaceColor()).padding(horizontal = 18.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().clip(KomaCorner(50)).background(surfaceColor()).padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Glyph("search", pal.onGround.copy(alpha = 0.6f), 20.dp, 2f)
@@ -149,7 +147,7 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
                     chips.forEach { (id, name) ->
                         val on = id == v
                         Box(
-                            Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) pal.tiles[0] else surfaceColor())
+                            Modifier.height(40.dp).clip(KomaCorner(50)).background(if (on) pal.tiles[0] else surfaceColor())
                                 .clickable { view = if (id == v) "all" else id }.padding(horizontal = 18.dp),
                             contentAlignment = Alignment.Center,
                         ) { BasicText(name, style = bodyStyle(if (on) pal.ink else pal.onGround, 15, medium = true), maxLines = 1) }
@@ -259,7 +257,7 @@ private fun NoteCard(state: HomeState, n: Note, grid: Boolean, onClick: () -> Un
     }
     val tagRight = if (n.pinned && n.trashed == 0L) tagDate(n.updated) else ""
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(fill).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().clip(KomaCorner(28.dp)).background(fill).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -281,7 +279,7 @@ private fun NoteCard(state: HomeState, n: Note, grid: Boolean, onClick: () -> Un
         if (n.label.isNotEmpty()) {
             BasicText(
                 n.label.uppercase(), style = monoStyle(fg.copy(alpha = 0.85f), 9, bold = true), maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(fg.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 3.dp),
+                modifier = Modifier.clip(KomaCorner(50)).background(fg.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 3.dp),
             )
         }
     }
@@ -290,7 +288,7 @@ private fun NoteCard(state: HomeState, n: Note, grid: Boolean, onClick: () -> Un
 @Composable
 private fun SmallX(onClick: () -> Unit) {
     val pal = LocalPalette.current
-    Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(32.dp).clip(KomaPill).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Glyph("close", pal.onGround.copy(alpha = 0.6f), 18.dp, 2.2f)
     }
 }
@@ -376,22 +374,22 @@ private fun NoteEditor(state: HomeState, note: Note, onClose: () -> Unit) {
             scroll = false,
             actions = {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.14f)).clickable { pinned = !pinned },
+                    Modifier.size(40.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.14f)).clickable { pinned = !pinned },
                     contentAlignment = Alignment.Center,
                 ) { Glyph("star", pal.onGround, 20.dp, 2f, filled = pinned) }
                 Spacer(Modifier.width(6.dp))
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(pal.onGround).clickable { showOptions = true },
+                    Modifier.size(40.dp).clip(KomaPill).background(pal.onGround).clickable { showOptions = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        repeat(3) { Box(Modifier.size(4.dp).clip(CircleShape).background(pal.ground)) }
+                        repeat(3) { Box(Modifier.size(4.dp).clip(KomaPill).background(pal.ground)) }
                     }
                 }
             },
         ) {
             if (color >= 0) {
-                Box(Modifier.width(48.dp).height(8.dp).clip(RoundedCornerShape(50)).background(pal.tiles[color % pal.tiles.size]))
+                Box(Modifier.width(48.dp).height(8.dp).clip(KomaCorner(50)).background(pal.tiles[color % pal.tiles.size]))
             }
             Field(title, { title = it }, "Title", Modifier.fillMaxWidth(), style = dispStyle(pal.onGround, 26))
             if (kind == 1) {
@@ -439,8 +437,8 @@ private fun NoteEditor(state: HomeState, note: Note, onClose: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             (listOf(-1) + pal.tiles.indices.toList()).forEach { c ->
                                 Box(
-                                    Modifier.size(26.dp).clip(CircleShape).background(if (c < 0) pal.onGround.copy(alpha = 0.2f) else pal.tiles[c])
-                                        .then(if (color == c) Modifier.border(2.5.dp, pal.onGround, CircleShape) else Modifier)
+                                    Modifier.size(26.dp).clip(KomaPill).background(if (c < 0) pal.onGround.copy(alpha = 0.2f) else pal.tiles[c])
+                                        .then(if (color == c) Modifier.border(2.5.dp, pal.onGround, KomaPill) else Modifier)
                                         .clickable { color = c },
                                     contentAlignment = Alignment.Center,
                                 ) { if (c < 0) BasicText("A", style = monoStyle(pal.onGround, 10, bold = true)) }
@@ -454,7 +452,7 @@ private fun NoteEditor(state: HomeState, note: Note, onClose: () -> Unit) {
                     GroupPad {
                         Field(
                             newLabel, { newLabel = it.take(24) }, "Or a new label",
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
+                            Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(12.dp),
                             onDone = {
                                 if (newLabel.isNotBlank()) {
                                     label = newLabel.trim()

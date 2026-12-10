@@ -205,7 +205,8 @@ class HomeState(private val context: Context) {
         clock.refresh()
         if (Visibility.pendingEdit) {
             Visibility.pendingEdit = false
-            if (standaloneExit == null) startEdit()
+            // Settings ran in a window of its own, so the drawer (or whatever was under it) is still showing: land on the home screen first.
+            if (standaloneExit == null) { goHome(); startEdit() }
         }
         if (Visibility.pendingTour && standaloneExit == null) {
             Visibility.pendingTour = false
@@ -383,6 +384,8 @@ class HomeState(private val context: Context) {
         FocusEngine.init(context)
         focusPlans = FocusEngine.plans
         RoutineAlerts.schedule(context)
+        app.koma.launcher.data.Sleep.init(context)
+        app.koma.launcher.data.Sleep.schedule(context)
         icons.usePack(prefs.iconPack)
         applyTheme()
         refreshFocus()
@@ -743,7 +746,7 @@ class HomeState(private val context: Context) {
         selectedId != null -> { selectedId = null; true }
         screen == Screen.Settings && (settingsPage == "privacy" || settingsPage == "permissions") -> { settingsPage = "about"; true }
         screen == Screen.Settings && settingsPage in setOf("colour", "looks", "gestures") -> { settingsPage = "home"; true }
-        screen == Screen.Settings && settingsPage == "about" -> { settingsPage = "system"; true }
+        screen == Screen.Settings && settingsPage == "limits" -> { settingsPage = "apps"; true }
         screen == Screen.Settings && settingsPage.isNotEmpty() -> { settingsPage = ""; true }
         standaloneExit != null && screen != Screen.Home -> { standaloneExit?.invoke(); true }
         fromHub && screen != Screen.Apps -> { fromHub = false; pick = null; screen = Screen.Apps; true }

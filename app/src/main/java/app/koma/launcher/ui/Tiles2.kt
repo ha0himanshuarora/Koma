@@ -30,8 +30,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -87,15 +85,15 @@ import java.util.Locale
 @Composable
 private fun SearchPill(ink: Color, bg: Color, label: String, withButtons: Boolean, onVoice: () -> Unit, onLens: () -> Unit, modifier: Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 24.dp),
+        modifier.clip(KomaCorner(50)).background(bg).padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Magnifier(ink, 24.dp)
         BasicText(label, style = bodyStyle(ink, 17), modifier = Modifier.weight(1f))
         if (withButtons) {
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onVoice), contentAlignment = Alignment.Center) { Glyph("mic", ink, 22.dp, 2f) }
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onLens), contentAlignment = Alignment.Center) { Glyph("lens", ink, 22.dp, 2f) }
+            Box(Modifier.size(36.dp).clip(KomaPill).clickable(onClick = onVoice), contentAlignment = Alignment.Center) { Glyph("mic", ink, 22.dp, 2f) }
+            Box(Modifier.size(36.dp).clip(KomaPill).clickable(onClick = onLens), contentAlignment = Alignment.Center) { Glyph("lens", ink, 22.dp, 2f) }
         }
     }
 }
@@ -120,7 +118,7 @@ fun SearchTile(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Weather", "Maps", "News", "Translate").forEach { chip ->
                     Box(
-                        Modifier.height(30.dp).clip(RoundedCornerShape(50)).border(1.5.dp, ink, RoundedCornerShape(50))
+                        Modifier.height(30.dp).clip(KomaCorner(50)).border(1.5.dp, ink, KomaCorner(50))
                             .clickable { onChip(chip) }.padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) { BasicText(chip, style = label(ink, 10.sp, bold = true)) }
@@ -142,7 +140,7 @@ fun SearchTile(
 @Composable
 private fun Avatar(name: String, size: Dp, bg: Color, fg: Color, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(fg).clickable(onClick = onClick),
+        Modifier.size(size).clip(KomaPill).background(fg).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { BasicText(name.firstOrNull()?.uppercase() ?: "?", style = display(( size.value * 0.42f).sp, bg.opaque(), 0.em)) }
 }
@@ -219,7 +217,7 @@ fun CallsTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(Modifier.size(30.dp).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(30.dp).clip(KomaPill).background(ink), contentAlignment = Alignment.Center) {
                     BasicText(r.name.firstOrNull()?.uppercase() ?: "?", style = display(13.sp, bg.opaque(), 0.em))
                 }
                 Column(Modifier.weight(1f)) {
@@ -273,8 +271,8 @@ fun GroupTile(w: Int, h: Int, bg: Color, ink: Color, apps: List<AppInfo>, icons:
 private fun Meter(label: String, pct: Int, ink: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         BasicText("$label $pct%", style = label(ink, 9.sp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(ink.copy(alpha = 0.2f))) {
-            Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(ink))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(KomaPill).background(ink.copy(alpha = 0.2f))) {
+            Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).fillMaxHeight().clip(KomaPill).background(ink))
         }
     }
 }
@@ -393,8 +391,8 @@ fun ToggleTile(kind: String, bg: Color, ink: Color) {
 @Composable
 fun CheckBox(done: Boolean, ink: Color, bg: Color, onClick: () -> Unit) {
     Box(
-        Modifier.size(22.dp).softPress(ink, RoundedCornerShape(7.dp), onClick = onClick).background(if (done) ink else Color.Transparent)
-            .border(2.dp, ink, RoundedCornerShape(7.dp)),
+        Modifier.size(22.dp).softPress(ink, KomaCorner(7.dp), onClick = onClick).background(if (done) ink else Color.Transparent)
+            .border(2.dp, ink, KomaCorner(7.dp)),
         contentAlignment = Alignment.Center,
     ) { if (done) Glyph("check", bg.opaque(), 14.dp, 3f) }
 }
@@ -402,7 +400,7 @@ fun CheckBox(done: Boolean, ink: Color, bg: Color, onClick: () -> Unit) {
 /** A small rounded tag, used for counts in tile headers. */
 @Composable
 private fun TileChip(text: String, ink: Color) {
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Box(Modifier.clip(KomaCorner(8.dp)).background(ink.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
         BasicText(text, style = label(ink, 9.sp, bold = true), maxLines = 1)
     }
 }
@@ -426,7 +424,7 @@ private fun TaskListTile(w: Int, h: Int, bg: Color, ink: Color, title: String, e
         shown.forEachIndexed { i, t ->
             val next = i == 0 && !t.done
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (next) ink.copy(alpha = 0.09f) else Color.Transparent).padding(horizontal = 6.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(if (next) ink.copy(alpha = 0.09f) else Color.Transparent).padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CheckBox(t.done, ink, bg) { onToggle(t.id) }
@@ -459,7 +457,7 @@ private fun NoteLine(title: String, tone: Color, ink: Color, size: Int, time: St
         Modifier.fillMaxWidth().clickable(interactionSource = src, indication = null, onClick = onClick).padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = bar, height = 18.dp).clip(CircleShape).background(tone))
+        Box(Modifier.size(width = bar, height = 18.dp).clip(KomaPill).background(tone))
         Spacer(Modifier.width(14.dp - bar + lean))
         BasicText(title, style = display(size.sp, ink, 0.em, 1.05f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (time != null) BasicText(time, style = label(ink.copy(alpha = 0.6f), 9.sp, bold = true), maxLines = 1)
@@ -474,7 +472,7 @@ fun NoteTile(w: Int, h: Int, bg: Color, ink: Color, notes: List<Note>, onOpen: (
     @Composable
     fun Add(size: Int) {
         Box(
-            Modifier.size(size.dp).softPress(ink, RoundedCornerShape(size.dp * 0.32f)) { onOpen("new") }.background(ink),
+            Modifier.size(size.dp).softPress(ink, KomaCorner(size.dp * 0.32f)) { onOpen("new") }.background(ink),
             contentAlignment = Alignment.Center,
         ) { Glyph("plus", bg.opaque(), (size * 0.5f).dp, 2.6f) }
     }
@@ -580,8 +578,8 @@ private fun UseRow(state: HomeState, pkg: String, ms: Long, top: Long, ink: Colo
         AppIcon(state.icons, info, 24.dp, bg = ink, ink = bg, line = ink)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             BasicText((info?.label ?: pkg).uppercase(), style = label(ink, 9.sp, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(ink.copy(alpha = 0.22f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceAtLeast(0.03f)).clip(CircleShape).background(ink))
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(KomaPill).background(ink.copy(alpha = 0.22f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceAtLeast(0.03f)).clip(KomaPill).background(ink))
             }
         }
         BasicText(
@@ -667,7 +665,7 @@ fun ScreenTimeTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color, gran
                     Row(Modifier.fillMaxWidth().height(36.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
                         mins.forEachIndexed { i, m ->
                             Box(
-                                Modifier.weight(1f).fillMaxHeight((m.toFloat() / top).coerceIn(0.06f, 1f)).clip(RoundedCornerShape(3.dp))
+                                Modifier.weight(1f).fillMaxHeight((m.toFloat() / top).coerceIn(0.06f, 1f)).clip(KomaCorner(3.dp))
                                     .background(ink.copy(alpha = if (i == mins.lastIndex) 1f else 0.35f)),
                             )
                         }
@@ -722,7 +720,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
     @Composable
     fun Btn(text: String, mod: Modifier = Modifier, solid: Boolean = true, onClick: () -> Unit) {
         Box(
-            mod.clip(RoundedCornerShape(12.dp)).background(if (solid) fg else fg.copy(alpha = 0.16f)).clickable(onClick = onClick),
+            mod.clip(KomaCorner(12.dp)).background(if (solid) fg else fg.copy(alpha = 0.16f)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { BasicText(text, style = label(if (solid) fill else fg, 11.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp)) }
     }
@@ -760,7 +758,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                         }
                     } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Btn("STRICT", Modifier.height(32.dp), solid = strictOn) { state.prefs.quickStrict = !strictOn }
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(fg).clickable { start(state.prefs.focusMinutes) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(44.dp).clip(KomaCorner(15.dp)).background(fg).clickable { start(state.prefs.focusMinutes) }, contentAlignment = Alignment.Center) {
                             Glyph("play", fill, 20.dp, 2f, filled = true)
                         }
                     }
@@ -774,7 +772,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                     else {
                         // Strict switch: lit means strict, dark means normal.
                         Row(
-                            Modifier.clip(RoundedCornerShape(11.dp)).background(if (strictOn) fg else fg.copy(alpha = 0.16f))
+                            Modifier.clip(KomaCorner(11.dp)).background(if (strictOn) fg else fg.copy(alpha = 0.16f))
                                 .clickable { state.prefs.quickStrict = !strictOn }.padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -806,7 +804,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                         if (h >= 3) {
                             BasicText(if (today > 0) mins(today) else "0m", style = display(if (h >= 4) 64.sp else 46.sp, fg, (-0.04).em, 0.9f))
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                week.forEach { d -> Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(fg.copy(alpha = if (d) 1f else 0.25f))) }
+                                week.forEach { d -> Box(Modifier.size(12.dp).clip(KomaCorner(3.dp)).background(fg.copy(alpha = if (d) 1f else 0.25f))) }
                                 Spacer(Modifier.width(4.dp))
                                 BasicText("FOCUSED TODAY", style = label(fg, 10.sp, bold = true))
                             }
@@ -826,7 +824,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                                 BasicText(" MIN", style = label(fg.copy(alpha = 0.7f), 10.sp, bold = true), maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
                             }
                             StepBtn("plus", fg, fill, 38.dp) { nudge(1) }
-                            if (!chips) Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
+                            if (!chips) Box(Modifier.size(44.dp).clip(KomaCorner(15.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
                                 Glyph("play", fill, 20.dp, 2f, filled = true)
                             }
                         }
@@ -838,7 +836,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     shown.forEach { m -> Btn("${m}m", Modifier.weight(1f).height(34.dp), solid = m == fm) { state.prefs.focusMinutes = m } }
                                 }
-                                Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(34.dp).clip(KomaCorner(12.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
                                     Glyph("play", fill, 16.dp, 2f, filled = true)
                                 }
                             }
@@ -846,7 +844,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                         if (h >= 3)                         Row(Modifier.fillMaxWidth().height(50.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(15, 25, 45).forEach { m ->
                                 Column(
-                                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(fg.copy(alpha = 0.14f)).clickable { start(m) },
+                                    Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(13.dp)).background(fg.copy(alpha = 0.14f)).clickable { start(m) },
                                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                                 ) {
                                     BasicText("$m", style = display(20.sp, fg, (-0.03).em, 1f), maxLines = 1)

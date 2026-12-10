@@ -356,8 +356,24 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             Ring.ACTION_PRE -> ClockNotif.postUpcoming(ctx)
             Ring.ACTION_SKIP -> {
+                // The bedtime wake-up alarm repeats, so "turn off" there means skip tonight: bedtime does not start, tomorrow carries on.
+                if (id == Sleep.ALARM_ID) {
+                    Sleep.skipTonight(ctx)
+                    ClockNotif.refreshUpcoming(ctx)
+                    return
+                }
                 // "Turn off" really turns the alarm off, so the switch in the app shows it too.
-                if (ClockStore.alarms(ctx).none { it.id == id }) return
+                val target = ClockStore.alarms(ctx).firstOrNull { it.id == id } ?: return
+                if (target.days != 0) {
+                    // A repeating alarm: "Skip today" leaves out only this ring. It stays on and rings the next day it is set for.
+                    val at = ClockMath.next(target)?.toInstant()?.toEpochMilli() ?: return
+                    val skipped = target.copy(skip = at)
+                    ClockStore.saveAlarms(ctx, ClockStore.alarms(ctx).map { if (it.id == id) skipped else it })
+                    AlarmCtl.schedule(ctx, skipped)
+                    ClockModel.live?.refresh()
+                    ClockNotif.refreshUpcoming(ctx)
+                    return
+                }
                 val list = ClockStore.alarms(ctx).map { if (it.id != id) it else it.copy(on = false, skip = 0L) }
                 ClockStore.saveAlarms(ctx, list)
                 AlarmCtl.cancel(ctx, id)
@@ -374,6 +390,10 @@ class AlarmReceiver : BroadcastReceiver() {
             Ring.ACTION_TIMER_PAUSE -> TimerCtl.pause(ctx)
             Ring.ACTION_TIMER_RESUME -> TimerCtl.resume(ctx)
             RoutineAlerts.ACTION_PRE -> RoutineAlerts.fire(ctx)
+            Sleep.ACTION_PRE -> Sleep.fire(ctx, intent.getLongExtra("bed", 0L))
+            Sleep.ACTION_START -> Sleep.autoStart(ctx, intent.getLongExtra("bed", 0L))
+            Sleep.ACTION_SKIP -> Sleep.skip(ctx, intent.getLongExtra("bed", 0L))
+            Sleep.ACTION_END -> Sleep.expire(ctx)
             RoutineAlerts.ACTION_SKIP -> RoutineAlerts.skip(ctx, id, intent.getLongExtra("start", 0L))
             ReminderCtl.ACTION_FIRE -> ReminderCtl.fire(ctx)
             ReminderCtl.ACTION_DONE -> ReminderCtl.done(ctx, id)
@@ -383,6 +403,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmCtl.scheduleAll(ctx)
                 ClockNotif.refreshUpcoming(ctx)
                 RoutineAlerts.schedule(ctx)
+                Sleep.schedule(ctx)
                 ReminderCtl.schedule(ctx)
             }
         }

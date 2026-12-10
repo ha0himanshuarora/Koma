@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -57,7 +55,7 @@ fun FolderCard(state: HomeState, onMenu: (AppInfo) -> Unit = {}, onPopup: (AppIn
     var name by remember(id) { mutableStateOf(folder.name) }
     var adding by remember(id) { mutableStateOf(false) }
     val none = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(28.dp)
+    val shape = KomaCorner(28.dp)
     val byKey = remember(state.apps) { state.apps.associateBy { it.key } }
 
     Box(
@@ -102,7 +100,7 @@ fun FolderCard(state: HomeState, onMenu: (AppInfo) -> Unit = {}, onPopup: (AppIn
                 // One small add button: opens a compact choice of what to add.
                 val turn by androidx.compose.animation.core.animateFloatAsState(if (adding) 45f else 0f, label = "plus")
                 Box(
-                    Modifier.size(32.dp).clip(CircleShape).background(pal.tiles[0]).clickable { adding = !adding },
+                    Modifier.size(32.dp).clip(KomaPill).background(pal.tiles[0]).clickable { adding = !adding },
                     contentAlignment = Alignment.Center,
                 ) { BasicText("+", style = dispStyle(pal.ink, 22), modifier = Modifier.graphicsLayer { rotationZ = turn }) }
                 Spacer(Modifier.width(8.dp))
@@ -112,7 +110,7 @@ fun FolderCard(state: HomeState, onMenu: (AppInfo) -> Unit = {}, onPopup: (AppIn
             }
 
             if (adding) Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(pal.onGround.copy(alpha = 0.08f)),
+                Modifier.fillMaxWidth().clip(KomaCorner(16.dp)).background(pal.onGround.copy(alpha = 0.08f)),
             ) {
                 listOf("APPS" to "all", "WIDGET" to "widget").forEach { (label, glyph) ->
                     Row(
@@ -141,10 +139,10 @@ fun FolderCard(state: HomeState, onMenu: (AppInfo) -> Unit = {}, onPopup: (AppIn
             // Widgets first, drawn by their own apps.
             folder.items.filter { it.widget }.forEach { item ->
                 val wid = item.arg.toIntOrNull() ?: return@forEach
-                Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(22.dp))) {
+                Box(Modifier.fillMaxWidth().height(150.dp).clip(KomaCorner(22.dp))) {
                     WidgetTile(state, wid, pal.all[1 % pal.all.size], pal.ink)
                     if (editing) Box(
-                        Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape).background(pal.onGround)
+                        Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(KomaPill).background(pal.onGround)
                             .clickable { state.removeFolderItem(id, item) },
                         contentAlignment = Alignment.Center,
                     ) { Glyph("close", pal.ground, 14.dp, 3f) }
@@ -156,7 +154,7 @@ fun FolderCard(state: HomeState, onMenu: (AppInfo) -> Unit = {}, onPopup: (AppIn
                 val app = byKey[item.arg] ?: return@forEach
                 val rowTop = remember { floatArrayOf(0f) }
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                    Modifier.fillMaxWidth().clip(KomaCorner(18.dp))
                         .onGloballyPositioned { rowTop[0] = it.positionInRoot().y }
                         // Same as the drawer list: long-press for the app's menu, swipe along for its pop-up of notifications.
                         .combinedClickable(

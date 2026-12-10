@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -173,7 +171,7 @@ private fun UseHero(state: HomeState, kicker: String, big: String, note: String,
             if (note.isNotEmpty()) BasicText(note, style = bodyStyle(pal.ink.copy(alpha = 0.85f), 14, medium = true))
             if (pills.isNotEmpty()) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pills.forEach { t ->
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(pal.ink.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                    Box(Modifier.clip(KomaCorner(50)).background(pal.ink.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
                         BasicText(t, style = monoStyle(pal.ink, 10, bold = true), maxLines = 1)
                     }
                 }
@@ -195,8 +193,8 @@ private fun AppRow(state: HomeState, data: STData, pkg: String, ms: Long, top: L
         AppIcon(state.icons, info, 38.dp, bg = pal.tiles[0], ink = pal.ink, line = pal.onGround)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             BasicText(appName(state, pkg), style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.14f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth((ms.toFloat() / top.coerceAtLeast(1L)).coerceIn(0.03f, 1f)).clip(CircleShape).background(pal.tiles[0]))
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.14f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((ms.toFloat() / top.coerceAtLeast(1L)).coerceIn(0.03f, 1f)).clip(KomaPill).background(pal.tiles[0]))
             }
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -219,14 +217,14 @@ private fun ShareBar(state: HomeState, apps: List<Pair<String, Long>>, total: Lo
     val shown = apps.take(4)
     val rest = (total - shown.sumOf { it.second }).coerceAtLeast(0L)
     Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth().height(10.dp).clip(KomaPill), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             shown.forEachIndexed { i, (_, ms) -> Box(Modifier.weight(ms.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(pal.all[i % pal.all.size])) }
             if (rest > 0L) Box(Modifier.weight(rest.toFloat()).fillMaxHeight().background(pal.onGround.copy(alpha = 0.2f)))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             shown.take(3).forEachIndexed { i, (p, ms) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.weight(1f)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(pal.all[i % pal.all.size]))
+                    Box(Modifier.size(8.dp).clip(KomaPill).background(pal.all[i % pal.all.size]))
                     BasicText(appName(state, p) + " " + (ms * 100 / total) + "%", style = monoStyle(pal.onGround.copy(alpha = 0.7f), 9), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -241,12 +239,12 @@ private fun Categories(state: HomeState, cats: List<Pair<String, Long>>) {
     if (cats.isEmpty()) return
     InfoCard("CATEGORIES") {
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth().height(10.dp).clip(KomaPill), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 cats.forEachIndexed { i, (_, ms) -> Box(Modifier.weight(ms.toFloat().coerceAtLeast(1f)).fillMaxHeight().background(pal.all[i % pal.all.size])) }
             }
             cats.take(6).forEachIndexed { i, (name, ms) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(pal.all[i % pal.all.size]))
+                    Box(Modifier.size(10.dp).clip(KomaPill).background(pal.all[i % pal.all.size]))
                     BasicText(name, style = bodyStyle(pal.onGround, 14), modifier = Modifier.weight(1f), maxLines = 1)
                     BasicText("${ms * 100 / total}%", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
                     BasicText(dur(ms), style = bodyStyle(pal.onGround, 14, medium = true))
@@ -273,13 +271,13 @@ private fun DayTab(state: HomeState, data: STData, back: Int, setBack: (Int) -> 
             val on = i == idx
             val fg = if (on) pal.ink else pal.onGround
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) pal.tiles[0] else surf).clickable { setBack(6 - i) }.padding(vertical = 10.dp),
+                Modifier.weight(1f).clip(KomaCorner(16.dp)).background(if (on) pal.tiles[0] else surf).clickable { setBack(6 - i) }.padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 BasicText(d.day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()).uppercase(), style = monoStyle(fg.copy(alpha = if (on) 1f else 0.6f), 10, bold = on))
                 BasicText("${d.day.dayOfMonth}", style = monoStyle(fg.copy(alpha = if (on) 1f else 0.6f), 10, bold = on))
-                Box(Modifier.width(22.dp).height(4.dp).clip(CircleShape).background(fg.copy(alpha = 0.15f)), contentAlignment = Alignment.CenterStart) {
-                    if (d.total > 0L) Box(Modifier.fillMaxHeight().fillMaxWidth((d.total.toFloat() / weekPeak).coerceIn(0.1f, 1f)).clip(CircleShape).background(if (on) pal.ink else pal.tiles[0]))
+                Box(Modifier.width(22.dp).height(4.dp).clip(KomaPill).background(fg.copy(alpha = 0.15f)), contentAlignment = Alignment.CenterStart) {
+                    if (d.total > 0L) Box(Modifier.fillMaxHeight().fillMaxWidth((d.total.toFloat() / weekPeak).coerceIn(0.1f, 1f)).clip(KomaPill).background(if (on) pal.ink else pal.tiles[0]))
                 }
             }
         }
@@ -312,9 +310,9 @@ private fun DayTab(state: HomeState, data: STData, back: Int, setBack: (Int) -> 
             Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
                 day.hours.forEachIndexed { h, ms ->
                     val lit = if (selH >= 0) h == selH else h == peak
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).clickable { selH = if (selH == h) -1 else h }, contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(4.dp)).clickable { selH = if (selH == h) -1 else h }, contentAlignment = Alignment.BottomCenter) {
                         Box(
-                            Modifier.fillMaxWidth().fillMaxHeight((ms.toFloat() / maxH).coerceIn(0.04f, 1f)).clip(RoundedCornerShape(4.dp))
+                            Modifier.fillMaxWidth().fillMaxHeight((ms.toFloat() / maxH).coerceIn(0.04f, 1f)).clip(KomaCorner(4.dp))
                                 .background(
                                     when {
                                         ms <= 0L -> pal.onGround.copy(alpha = 0.1f)
@@ -392,13 +390,13 @@ private fun WeekTab(state: HomeState, data: STData, openDay: (Int) -> Unit, open
             week.forEachIndexed { i, d ->
                 val today = i == week.lastIndex
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { openDay(6 - i) },
+                    Modifier.weight(1f).clip(KomaCorner(10.dp)).clickable { openDay(6 - i) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     BasicText(if (d.total > 0L) dur(d.total).replace(" ", "") else "", style = monoStyle(pal.onGround.copy(alpha = 0.7f), 9), maxLines = 1)
                     Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.BottomCenter) {
                         Box(
-                            Modifier.fillMaxWidth().fillMaxHeight((d.total.toFloat() / maxDay).coerceIn(0.04f, 1f)).clip(RoundedCornerShape(6.dp))
+                            Modifier.fillMaxWidth().fillMaxHeight((d.total.toFloat() / maxDay).coerceIn(0.04f, 1f)).clip(KomaCorner(6.dp))
                                 .background(if (today) pal.tiles[0] else pal.tiles[0].copy(alpha = 0.45f)),
                         )
                     }
@@ -526,7 +524,7 @@ private fun PickAppSheet(state: HomeState, data: STData, onDismiss: () -> Unit, 
         header = {
             BasicText("ADD A LIMIT", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 10))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Glyph("search", pal.onGround.copy(alpha = 0.6f), 18.dp, 2f)
@@ -539,7 +537,7 @@ private fun PickAppSheet(state: HomeState, data: STData, onDismiss: () -> Unit, 
         list.forEach { p ->
             val info = state.apps.firstOrNull { it.pkg == p }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onPick(p) }.padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().clip(KomaCorner(14.dp)).clickable { onPick(p) }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppIcon(state.icons, info, 38.dp, bg = pal.tiles[0], ink = pal.ink, line = pal.onGround)

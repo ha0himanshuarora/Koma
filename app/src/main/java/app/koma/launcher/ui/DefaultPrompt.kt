@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +34,7 @@ fun DefaultLauncherPrompt(state: HomeState, onSet: () -> Unit, onDismiss: () -> 
     ) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp)
-                .clip(RoundedCornerShape(28.dp)).background(pal.ground)
+                .clip(KomaCorner(28.dp)).background(pal.ground)
                 // Swallow taps on the card so they do not dismiss it.
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(22.dp),

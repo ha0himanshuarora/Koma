@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +36,7 @@ internal fun AppChecklist(state: HomeState, selected: Set<String>, onChange: (Se
     var query by remember { mutableStateOf("") }
     val list = state.apps.distinctBy { it.pkg }.filter { query.isBlank() || it.label.contains(query, true) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(surfaceColor()).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(KomaCorner(50)).background(surfaceColor()).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph("search", pal.onGround.copy(alpha = 0.6f), 18.dp, 2f)
             Spacer(Modifier.width(8.dp))
             Field(query, { query = it }, "Search apps", Modifier.weight(1f))

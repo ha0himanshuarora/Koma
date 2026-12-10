@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -31,8 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -91,8 +90,8 @@ import kotlin.math.roundToInt
 
 // ---- look: pixel blocks ------------------------------------------------------------------------
 
-internal val Big = RoundedCornerShape(36.dp)
-internal val Mid = RoundedCornerShape(26.dp)
+internal val Big = KomaCorner(36.dp)
+internal val Mid = KomaCorner(26.dp)
 
 @Composable
 internal fun cardBg() = surfaceColor(0.075f)
@@ -178,7 +177,7 @@ internal fun SlideTrack(label: String, glyph: String, reverse: Boolean, enabled:
                 .padding(6.dp)
                 .offset { IntOffset(((if (reverse) -offset.value else offset.value)).roundToInt(), 0) }
                 .size(knob)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(KomaCorner(22.dp))
                 .background(knobColor)
                 .pointerInput(maxX, enabled) {
                     if (!enabled) return@pointerInput
@@ -209,7 +208,7 @@ internal fun HRuler(value: Int, onChange: (Int) -> Unit, modifier: Modifier, ste
     var acc by remember { mutableFloatStateOf(0f) }
     val cur by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
-    val shape = RoundedCornerShape(24.dp)
+    val shape = KomaCorner(24.dp)
     Canvas(
         modifier
             .clip(shape)
@@ -351,7 +350,7 @@ private fun Header(state: HomeState) {
     val min = todays.sumOf { it.minutes }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(surfaceColor(0.1f)).clickable { state.exitApp() },
+            Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { state.exitApp() },
             contentAlignment = Alignment.Center,
         ) { Glyph("back", pal.onGround, 22.dp, 2.4f) }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -368,11 +367,11 @@ private fun Header(state: HomeState) {
 private fun NavPill(state: HomeState, tab: Int, onTab: (Int) -> Unit) {
     val pal = state.palette
     Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-        Row(Modifier.clip(CircleShape).background(surfaceColor(0.1f)).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("timer" to "TIMER", "bag" to "BAGS", "all" to "ROUTINES", "bars" to "STATS").forEachIndexed { i, (g, name) ->
                 val on = i == tab
                 Row(
-                    Modifier.clip(CircleShape).background(if (on) pal.tiles[0] else Color.Transparent).clickable { onTab(i) }
+                    Modifier.clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent).clickable { onTab(i) }
                         .padding(horizontal = if (on) 16.dp else 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -392,11 +391,11 @@ internal val focusEditing = androidx.compose.runtime.mutableStateOf(false)
 @Composable
 private fun SubTabs(tab: Int, onTab: (Int) -> Unit) {
     val pal = LocalPalette.current
-    Row(Modifier.fillMaxWidth().clip(CircleShape).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().clip(KomaPill).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf("SESSION", "BAGS", "ROUTINES", "STATS").forEachIndexed { i, name ->
             val on = i == tab
             Box(
-                Modifier.weight(1f).height(42.dp).clip(CircleShape).background(if (on) surfaceColor(0.12f) else Color.Transparent).clickable { onTab(i) },
+                Modifier.weight(1f).height(42.dp).clip(KomaPill).background(if (on) surfaceColor(0.12f) else Color.Transparent).clickable { onTab(i) },
                 contentAlignment = Alignment.Center,
             ) { BasicText(name, style = monoStyle(if (on) pal.onGround else pal.onGround.copy(alpha = 0.5f), 10, bold = on), maxLines = 1) }
         }
@@ -588,7 +587,7 @@ private fun DimFocus(active: FocusActive, left: Long, frac: Float, modifier: Mod
                     BasicText(if (active.strict) "NO EXIT" else "CAN EXIT", style = monoStyle(faint, 10), modifier = Modifier.padding(top = 2.dp))
                 }
             }
-            Row(Modifier.fillMaxWidth().height(64.dp).clip(CircleShape).border(1.5.dp, line, CircleShape).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(64.dp).clip(KomaPill).border(1.5.dp, line, KomaPill).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText("${(frac * 100).toInt()}% DONE", style = monoStyle(digit, 13, bold = true), modifier = Modifier.weight(1f))
                 BasicText("$doneMin MIN IN", style = monoStyle(faint, 12))
             }
@@ -641,18 +640,18 @@ internal fun FocusDoneScreen(state: HomeState, done: HomeState.FocusDone) {
                     val day = monday.plusDays(i.toLong())
                     val lit = day in days
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (lit) pal.onGround else pal.onGround.copy(alpha = 0.1f)))
+                        Box(Modifier.fillMaxWidth().height(34.dp).clip(KomaCorner(8.dp)).background(if (lit) pal.onGround else pal.onGround.copy(alpha = 0.1f)))
                         BasicText("$c", style = monoStyle(pal.onGround.copy(alpha = if (day == today) 1f else 0.5f), 11, bold = day == today))
                     }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(72.dp).clip(CircleShape).background(pal.onGround).clickable { state.dismissFocusDone() }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(72.dp).clip(KomaPill).background(pal.onGround).clickable { state.dismissFocusDone() }, contentAlignment = Alignment.Center) {
             Glyph("check", pal.ground, 28.dp, 2.6f)
         }
         Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(64.dp).clip(CircleShape).background(cardBg()).clickable {
+                Modifier.size(64.dp).clip(KomaPill).background(cardBg()).clickable {
                     try {
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_TEXT, "I stayed focused for ${done.minutes} min with Koma. ${streakN} day streak.")
@@ -699,7 +698,7 @@ private fun GuardNotice(state: HomeState) {
     }
     if (on) return
     Row(
-        Modifier.fillMaxWidth().clip(CircleShape).background(pal.tiles[0]).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().clip(KomaPill).background(pal.tiles[0]).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         BasicText("Blocking is off", style = bodyStyle(pal.ink, 15, medium = true), modifier = Modifier.weight(1f), maxLines = 1)
@@ -754,7 +753,7 @@ private fun ColumnScope.TimerTab(state: HomeState, bags: List<Bag>, bagIdx: Int,
         listOf(15 to "15m", 25 to "25m", 45 to "45m", 60 to "1h", 90 to "90m").forEach { (m, t) ->
             val on = minutes == m
             Box(
-                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (on) pal.onGround else cardBg()).clickable { setMinutes(m) },
+                Modifier.weight(1f).fillMaxHeight().clip(KomaPill).background(if (on) pal.onGround else cardBg()).clickable { setMinutes(m) },
                 contentAlignment = Alignment.Center,
             ) { BasicText(t, style = monoStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.8f), 13, bold = on), maxLines = 1) }
         }
@@ -822,8 +821,8 @@ private fun BagsTab(state: HomeState, bags: List<Bag>, sel: Int, onSel: (Int) ->
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(24.dp).clip(CircleShape).background(if (on) pal.tiles[0] else Color.Transparent)
-                    .then(if (on) Modifier else Modifier.border(2.dp, pal.onGround.copy(alpha = 0.4f), CircleShape)),
+                Modifier.size(24.dp).clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent)
+                    .then(if (on) Modifier else Modifier.border(2.dp, pal.onGround.copy(alpha = 0.4f), KomaPill)),
                 contentAlignment = Alignment.Center,
             ) { if (on) Glyph("check", pal.ink, 14.dp, 3.2f) }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -858,10 +857,10 @@ private fun BagEdit(state: HomeState, bag: Bag, isNew: Boolean, canDelete: Boole
             Pill("SAVE", pal.tiles[0], pal.ink) { onSave(bag.copy(name = name.ifBlank { "Bag" }, apps = sel.toList())) }
         },
     ) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surfaceColor()).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor()).padding(16.dp)) {
             Field(name, { name = it.take(16) }, "Bag name", Modifier.fillMaxWidth())
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surfaceColor()).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor()).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph("phone", pal.tiles[0], 20.dp, 2.2f)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 BasicText("Phone", style = bodyStyle(pal.onGround, 16, medium = true))
@@ -916,15 +915,15 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
     val digit = if (p.enabled) pal.onGround else pal.onGround.copy(alpha = 0.4f)
 
     // 1. Which routine: three small buttons, each with its start time and a dot that is lit while it is on.
-    Row(Modifier.fillMaxWidth().height(68.dp).clip(CircleShape).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().height(68.dp).clip(KomaPill).background(deepBg()).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (i in 0 until 3) {
             val pi = planAt(i)
             val on = i == sel
             Row(
-                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (on) surfaceColor(0.1f) else Color.Transparent).clickable { sel = i },
+                Modifier.weight(1f).fillMaxHeight().clip(KomaPill).background(if (on) surfaceColor(0.1f) else Color.Transparent).clickable { sel = i },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (pi.enabled) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)))
+                Box(Modifier.size(8.dp).clip(KomaPill).background(if (pi.enabled) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)))
                 Column(Modifier.padding(start = 8.dp)) {
                     BasicText("ROUTINE ${i + 1}", style = monoStyle(pal.onGround.copy(alpha = if (on) 0.9f else 0.5f), 9))
                     BasicText(hhmm(pi.startMin), style = bodyStyle(pal.onGround.copy(alpha = if (on) 1f else 0.5f), 20))
@@ -974,7 +973,7 @@ private fun RoutinesTab(state: HomeState, bags: List<Bag>) {
             listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { d, l ->
                 val on = days and (1 shl d) != 0
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(if (on) pal.tiles[0] else deepBg()).clickable {
+                    Modifier.size(40.dp).clip(KomaPill).background(if (on) pal.tiles[0] else deepBg()).clickable {
                         val next = days xor (1 shl d)
                         if (next != 0) edit(sel) { it.copy(days = next, kind = if (next == 127) 1 else 2) }
                     },
@@ -1027,7 +1026,7 @@ private fun BagPicker(bags: List<Bag>, isOn: (Int, Bag) -> Boolean, onPick: (Int
         bags.forEachIndexed { i, b ->
             val on = isOn(i, b)
             Column(
-                (if (scroll) Modifier.width(112.dp) else Modifier.weight(1f)).fillMaxHeight().clip(RoundedCornerShape(22.dp))
+                (if (scroll) Modifier.width(112.dp) else Modifier.weight(1f)).fillMaxHeight().clip(KomaCorner(22.dp))
                     .background(if (on) surfaceColor(0.1f) else Color.Transparent).clickable { onPick(i) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
@@ -1036,7 +1035,7 @@ private fun BagPicker(bags: List<Bag>, isOn: (Int, Bag) -> Boolean, onPick: (Int
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)))
+                    Box(Modifier.size(6.dp).clip(KomaPill).background(if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)))
                     BasicText(
                         if (b.apps.isEmpty()) "NO APPS" else "${b.apps.size} APPS",
                         style = monoStyle(pal.onGround.copy(alpha = if (on) 0.7f else 0.4f), 10),
@@ -1278,7 +1277,7 @@ private fun MonthCal(ref: LocalDate, b: Buckets, sel: Int, onPick: (Int) -> Unit
     val rows = ((lead + n + 6) / 7).coerceAtLeast(1)
     val max = (b.values.maxOrNull() ?: 0f).coerceAtLeast(1f)
     val loc = Locale.getDefault()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = KomaCorner(12.dp)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (i in 0 until 7) {
@@ -1315,7 +1314,7 @@ private fun YearGrid(ref: LocalDate, daily: Map<LocalDate, Float>, sel: Int, onP
     val pal = LocalPalette.current
     val loc = Locale.getDefault()
     val yearMax = (1..ref.lengthOfYear()).maxOf { daily[ref.withDayOfYear(it)] ?: 0f }.coerceAtLeast(1f)
-    val shape = RoundedCornerShape(14.dp)
+    val shape = KomaCorner(14.dp)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         for (mi in 0 until 12) {
             val ym = YearMonth.of(ref.year, mi + 1)
@@ -1400,7 +1399,7 @@ private fun StatsTab(state: HomeState) {
         2 -> ref.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)).uppercase(locale)
         else -> ref.year.toString()
     }
-    val navShape = RoundedCornerShape(40.dp)
+    val navShape = KomaCorner(40.dp)
     Row(Modifier.fillMaxWidth().height(70.dp).clip(navShape).border(1.dp, pal.onGround.copy(alpha = 0.28f), navShape)) {
         Box(Modifier.weight(1f).fillMaxHeight().clickable { offset-- }, contentAlignment = Alignment.Center) { Glyph("back", pal.onGround, 26.dp, 2.4f) }
         Box(Modifier.width(1.dp).fillMaxHeight().background(pal.onGround.copy(alpha = 0.28f)))
@@ -1420,7 +1419,7 @@ private fun StatsTab(state: HomeState) {
             listOf("Day", "Week", "Month", "Year").forEachIndexed { i, l ->
                 val on = i == mode
                 Box(
-                    Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(if (on) pal.onGround else cardBg()).clickable { mode = i; offset = 0 },
+                    Modifier.fillMaxWidth().weight(1f).clip(KomaCorner(20.dp)).background(if (on) pal.onGround else cardBg()).clickable { mode = i; offset = 0 },
                     contentAlignment = Alignment.Center,
                 ) { BasicText(l, style = bodyStyle(if (on) pal.ground else pal.onGround.copy(alpha = 0.85f), 18, medium = true)) }
             }
@@ -1454,7 +1453,7 @@ private fun StatsTab(state: HomeState) {
     }
     if (runs.isNotEmpty()) {
         Box(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp))
+            Modifier.fillMaxWidth().height(52.dp).clip(KomaCorner(26.dp))
                 .background(if (confirmClear) pal.tiles[0] else surfaceColor(0.08f))
                 .clickable {
                     if (confirmClear) {
@@ -1505,12 +1504,16 @@ fun FocusOnScreen(state: HomeState) {
     }
     val span = active.until - active.start
     val frac = if (active.start > 0L && span > 0L) (1f - left.toFloat() / span).coerceIn(0f, 1f) else 0f
+    // Declared before the dim page below, which returns early: otherwise going dim would leave this spot and cut the sound.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Ambient.stopIfOwner("focus") } }
+    AodEffect(state.prefs.aod)
     // After a quiet half minute the page turns black and outlined, so an OLED screen sits almost dark. A touch wakes it.
     var lastTouch by remember { mutableStateOf(System.currentTimeMillis()) }
-    val dim = now - lastTouch > 30_000L && left > 4000L
+    // When the always-on display wakes the screen, that counts as nobody looking: the dim page shows until the next touch.
+    val dim = (now - lastTouch > 30_000L || lastTouch < Aod.wokeAt) && left > 4000L
     if (dim) {
         DimFocus(active, left, frac, Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope { while (true) { awaitPointerEvent(); lastTouch = System.currentTimeMillis() } }
+            awaitPointerEventScope { while (true) { awaitPointerEvent(); lastTouch = System.currentTimeMillis(); Aod.touched() } }
         })
         return
     }
@@ -1518,7 +1521,6 @@ fun FocusOnScreen(state: HomeState) {
     val h = totalSec / 3600
     val m = (totalSec % 3600) / 60
     val sec = totalSec % 60
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Ambient.stop() } }
     var extended by remember { mutableIntStateOf(0) }
     val allowedApps = state.apps.filter { it.pkg in active.allowed }
     val canExtend = !active.strict && FocusEngine.isSession(now)
@@ -1558,13 +1560,13 @@ fun FocusOnScreen(state: HomeState) {
             }
             Row(Modifier.fillMaxWidth().weight(0.7f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth().weight(1f).clip(CircleShape).background(cdk), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Row(Modifier.fillMaxWidth().weight(1f).clip(KomaPill).background(cdk), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         BasicText("ENDS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 13))
                         Spacer(Modifier.width(14.dp))
                         BasicText(endsAt(active.until), style = bodyStyle(pal.onGround, 24, medium = true), maxLines = 1)
                     }
-                    Row(Modifier.fillMaxWidth().weight(1f).clip(CircleShape).background(ddk).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) { Glyph("lock", pal.ground, 22.dp, 2.2f) }
+                    Row(Modifier.fillMaxWidth().weight(1f).clip(KomaPill).background(ddk).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) { Glyph("lock", pal.ground, 22.dp, 2.2f) }
                         Spacer(Modifier.width(14.dp))
                         Column {
                             BasicText(if (active.strict) "Strict" else "Normal", style = bodyStyle(pal.onGround.copy(alpha = 0.9f), 20), maxLines = 1)
@@ -1582,7 +1584,7 @@ fun FocusOnScreen(state: HomeState) {
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             // Centred while the apps fit; scrolls once there are too many.
-            Box(Modifier.weight(1f).height(76.dp).clip(CircleShape).background(cdk), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).height(76.dp).clip(KomaPill).background(cdk), contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -1594,7 +1596,7 @@ fun FocusOnScreen(state: HomeState) {
                 }
             }
             Box(
-                Modifier.size(76.dp).clip(CircleShape).background(surfaceColor(0.12f)).clickable {
+                Modifier.size(76.dp).clip(KomaPill).background(surfaceColor(0.12f)).clickable {
                     try { ctx.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 },
                 contentAlignment = Alignment.Center,
@@ -1635,7 +1637,18 @@ private fun AmbientCard(modifier: Modifier, base: Color) {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         BasicText(if (on) "PLAYING" else "SOUND", style = monoStyle(fg.copy(alpha = if (on) 0.8f else 0.45f), 9))
-        BasicText(Ambient.names[idx], style = bodyStyle(fg.copy(alpha = if (on) 1f else 0.6f), 20, medium = true).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)), modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        // A long name scrolls past like a ticker instead of shrinking to fit.
+        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+        BasicText(
+            Ambient.names[idx],
+            style = bodyStyle(fg.copy(alpha = if (on) 1f else 0.6f), 20, medium = true).copy(
+                letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp, start = 12.dp, end = 12.dp)
+                .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 800, repeatDelayMillis = 800, velocity = 40.dp),
+            maxLines = 1, softWrap = false,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(count) { i -> Box(Modifier.size(8.dp).background(fg.copy(alpha = if (i == idx) 1f else 0.3f))) }
         }

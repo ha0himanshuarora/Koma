@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,7 +140,7 @@ internal fun TodayHeader(state: HomeState, ctx: Context) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 "MTWTFSS".forEachIndexed { d, ch ->
                     Box(
-                        Modifier.size(22.dp).clip(CircleShape).background(if (d == today) pal.tiles[0] else ink.copy(alpha = 0.1f)),
+                        Modifier.size(22.dp).clip(KomaPill).background(if (d == today) pal.tiles[0] else ink.copy(alpha = 0.1f)),
                         contentAlignment = Alignment.Center,
                     ) { BasicText(ch.toString(), style = label(if (d == today) pal.ink else ink.copy(alpha = 0.6f), 9.sp, bold = true)) }
                 }
@@ -152,7 +150,7 @@ internal fun TodayHeader(state: HomeState, ctx: Context) {
         @Composable
         fun dayBar(mod: Modifier) {
             val f = (now.hour * 60 + now.minute) / 1440f
-            Box(mod.height(5.dp).clip(CircleShape).background(ink.copy(alpha = 0.15f))) { Box(Modifier.fillMaxWidth(f).height(5.dp).clip(CircleShape).background(pal.tiles[0])) }
+            Box(mod.height(5.dp).clip(KomaPill).background(ink.copy(alpha = 0.15f))) { Box(Modifier.fillMaxWidth(f).height(5.dp).clip(KomaPill).background(pal.tiles[0])) }
         }
         @Composable
         fun clockRow() {
@@ -194,7 +192,7 @@ internal fun TodayHeader(state: HomeState, ctx: Context) {
                     horizontalArrangement = if (centre) Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(14.dp),
                 ) {
                     FitText("${now.dayOfMonth}", tight(Fonts.Clock, pal.tiles[0], -0.05f, 0.85f), Modifier.width(clockH * 1.0f).height(clockH), align = Alignment.CenterStart)
-                    Box(Modifier.width(2.dp).height(clockH * 0.7f).clip(CircleShape).background(ink.copy(alpha = 0.25f)))
+                    Box(Modifier.width(2.dp).height(clockH * 0.7f).clip(KomaPill).background(ink.copy(alpha = 0.25f)))
                     Column(Modifier.weight(1f, fill = !centre), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         BasicText(time, style = display(34.sp, ink, (-0.03).em, 1f), maxLines = 1)
                         BasicText(
@@ -267,8 +265,8 @@ internal fun TodayHeader(state: HomeState, ctx: Context) {
         fun chip(mod: Modifier = Modifier) {
             Column(
                 mod
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.5.dp, ink.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                    .clip(KomaCorner(18.dp))
+                    .border(1.5.dp, ink.copy(alpha = 0.22f), KomaCorner(18.dp))
                     .clickable { if (!granted) state.request(Manifest.permission.ACCESS_COARSE_LOCATION) else if (free(state)) state.open(Screen.Weather) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.End,
@@ -330,7 +328,7 @@ internal fun TodayMusic(state: HomeState, ctx: Context) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 6.dp)
-            .tileSurface(state, lk, RoundedCornerShape(26.dp), 3)
+            .tileSurface(state, lk, KomaCorner(26.dp), 3)
             .combinedClickable(
                 onClick = { openMusic(state, ctx, tile) },
                 onLongClick = { state.openDrawer(pickFor = Pick("music", tile.id)) },
@@ -347,14 +345,14 @@ internal fun TodayMusic(state: HomeState, ctx: Context) {
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(title, style = display(22.sp, lk.ink, (-0.02).em, 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(lk.ink.copy(alpha = 0.16f))) {
-                Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(CircleShape).background(lk.ink))
+            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).clip(KomaPill).background(lk.ink.copy(alpha = 0.16f))) {
+                Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(KomaPill).background(lk.ink))
             }
         }
         Box(
             Modifier
                 .size(52.dp)
-                .clip(CircleShape)
+                .clip(KomaPill)
                 .background(lk.ink)
                 .clickable {
                     if (!state.media.hasAccess) tryStart(ctx, android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -396,7 +394,7 @@ internal fun TodayDock(state: HomeState, ctx: Context) {
             Modifier
                 .weight(1f)
                 .height(56.dp)
-                .then(if (searchLook != null) Modifier.tileSurface(state, searchLook, CircleShape, 21) else Modifier.clip(CircleShape).background(surface))
+                .then(if (searchLook != null) Modifier.tileSurface(state, searchLook, KomaPill, 21) else Modifier.clip(KomaPill).background(surface))
                 .clickable { state.openSearch() }
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -431,7 +429,7 @@ private fun DockButton(state: HomeState, ctx: Context, slot: Int, tile: Tile, su
     Box(
         Modifier
             .size(56.dp)
-            .then(if (face != null) Modifier.tileSurface(state, face, RoundedCornerShape(20.dp), 31 + slot) else Modifier.clip(RoundedCornerShape(20.dp)).background(surface))
+            .then(if (face != null) Modifier.tileSurface(state, face, KomaCorner(20.dp), 31 + slot) else Modifier.clip(KomaCorner(20.dp)).background(surface))
             .then(
                 // A component draws and handles its own tap in DockFace; either way, holding always opens the chooser.
                 if (own) Modifier else Modifier.combinedClickable(

@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -325,12 +323,12 @@ val tourSteps = listOf(
         done = { it.screen != Screen.Weather }, assist = { it.open(Screen.Apps) },
     ),
     TourStep(
-        "settings", "settings_home", "Settings: Home",
-        "The home screen type, layout, saved looks, colours that follow your wallpaper and what the gestures do.",
+        "settings", "settings_home", "Settings: Appearance",
+        "The home screen type, layout, saved looks and colours, the app drawer with its icon styles and hidden apps, and fonts.",
     ),
     TourStep(
         "settings", "settings_cards", "Settings: Cards",
-        "Set up Weather, Music, Calendar, fonts and search. Icon styles and hiding apps are under Apps. Permissions and Focus Lock are under System.",
+        "Set up Calendar, Weather and search. Permissions, the tutorial and About are under System, at the bottom.",
     ),
     TourStep(
         "home", null, "Let's get started",
@@ -420,7 +418,7 @@ private fun TourIntro(state: HomeState) {
             Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.Center) {
                 repeat(introPages.size) { i ->
                     Box(
-                        Modifier.padding(horizontal = 4.dp).size(if (i == pager.currentPage) 22.dp else 8.dp, 8.dp).clip(CircleShape)
+                        Modifier.padding(horizontal = 4.dp).size(if (i == pager.currentPage) 22.dp else 8.dp, 8.dp).clip(KomaPill)
                             .background(if (i == pager.currentPage) pal.tiles[0] else pal.onGround.copy(alpha = 0.25f)),
                     )
                 }
@@ -474,8 +472,8 @@ private fun TourSteps(state: HomeState) {
                     val pad = 8.dp.toPx()
                     val tl = Offset(rect.left - origin.x - pad, rect.top - origin.y - pad)
                     val sz = Size(rect.width + pad * 2, rect.height + pad * 2)
-                    drawRoundRect(Color.Transparent, tl, sz, CornerRadius(20.dp.toPx()), blendMode = BlendMode.Clear)
-                    drawRoundRect(ring, tl, sz, CornerRadius(20.dp.toPx()), style = Stroke(2.dp.toPx()))
+                    drawRoundRect(Color.Transparent, tl, sz, CornerRadius(15.6.dp.toPx()), blendMode = BlendMode.Clear)
+                    drawRoundRect(ring, tl, sz, CornerRadius(15.6.dp.toPx()), style = Stroke(2.dp.toPx()))
                 }
             }
         }
@@ -488,8 +486,8 @@ private fun TourSteps(state: HomeState) {
         Column(
             Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter)
                 .statusBarsPadding().navigationBarsPadding().padding(16.dp)
-                .clip(RoundedCornerShape(26.dp)).background(pal.ground)
-                .border(1.dp, pal.onGround.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                .clip(KomaCorner(26.dp)).background(pal.ground)
+                .border(1.dp, pal.onGround.copy(alpha = 0.14f), KomaCorner(26.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

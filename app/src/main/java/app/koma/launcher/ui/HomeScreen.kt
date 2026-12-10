@@ -21,6 +21,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
@@ -55,7 +58,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.verticalDrag
@@ -90,6 +92,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -116,6 +120,9 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
     val pal = state.palette
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+
+    // The wake-up alarm can be changed in the Alarms tab; Sleep (its tab and its tile) follows.
+    LaunchedEffect(state.clock.alarms) { app.koma.launcher.data.Sleep.followAlarm(ctx, state.clock.alarms) }
 
     // ---- system launchers ---------------------------------------------------------------------
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -254,7 +261,13 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
     val fontScale = density.fontScale * state.prefs.textScale / 100f
     val groundColor = when {
         // The drawer shows the live wallpaper behind it whatever the ground setting is.
-        state.screen == Screen.Drawer || state.screen == Screen.Search -> Color.Transparent
+        // Their dimming is drawn here, outside the camera cutout padding, so it reaches the very top instead of leaving a lighter strip.
+        state.screen == Screen.Drawer -> when (state.prefs.drawerBg) {
+            1 -> Color.Transparent
+            2 -> pal.ground
+            else -> Color.Black.copy(alpha = 0.3f)
+        }
+        state.screen == Screen.Search -> Color.Black.copy(alpha = 0.5f)
         // Glass tiles need the wallpaper behind them, so a solid ground becomes the clear wallpaper.
         state.prefs.ground == 0 && (state.prefs.tileStyle == "glass" || state.prefs.tileStyle == "tint") -> Color.Black.copy(alpha = 0.22f)
         state.prefs.ground == 0 -> pal.ground
@@ -301,6 +314,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
                 }
                 val sheetTile = state.tiles.firstOrNull { it.id == state.sheetId }
                 if (sheetTile != null && state.screen == Screen.Home) TileSheet(state, sheetTile)
+                if (state.screen == Screen.Home) app.koma.launcher.ui.SleepTimeSheet(state)
                 if (state.showPicker) PickerSheet(state)
                 state.dockPick?.let { if (state.screen == Screen.Home) DockSheet(state, it) }
                 if (state.showGrid && state.edit) GridSheet(state)
@@ -665,7 +679,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                         Modifier
                                             .offset { IntOffset((o.x + 6.dp.toPx()).roundToInt(), (o.y + 6.dp.toPx()).roundToInt()) }
                                             .size(24.dp)
-                                            .clip(CircleShape)
+                                            .clip(KomaPill)
                                             .background(pal.onGround)
                                             .clickable { state.remove(t) },
                                         contentAlignment = Alignment.Center,
@@ -675,6 +689,14 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
 
                             val selIndex = state.tiles.indexOfFirst { it.id == state.selectedId && it.allowedSizes(cols).size > 1 && it.id != dragId }
                             if (selIndex >= 0) {
+                                // Where the resize handles are on screen. Near a screen edge they are kept clear of the phone's back swipe.
+                                val zones = remember { androidx.compose.runtime.mutableStateMapOf<String, android.graphics.Rect>() }
+                                val zoneView = androidx.compose.ui.platform.LocalView.current
+                                val zoneList = zones.values.toList()
+                                LaunchedEffect(zoneList) {
+                                    GestureZones.set(zoneView, "resize", GestureZones.edgeStrips(zoneList, zoneView.width, densityNow.density))
+                                }
+                                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { GestureZones.clear(zoneView, "resize") } }
                                 val t = state.tiles[selIndex]
                                 val o = originOf(selIndex, cellsNow)
                                 val c = cellSize()
@@ -692,49 +714,52 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                         Modifier
                                             .offset { IntOffset((cx - hitW / 2).roundToInt(), (cy - hitH / 2).roundToInt()) }
                                             .size(with(dens) { hitW.toDp() }, with(dens) { hitH.toDp() })
+                                            .onGloballyPositioned { c ->
+                                                val r = c.boundsInWindow()
+                                                zones["$sx,$sy"] = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                                            }
                                             .pointerInput(t.id, sx, sy) {
-                                                var accX = 0f
-                                                var accY = 0f
-                                                var w0 = 1
-                                                var h0 = 1
-                                                detectDragGestures(
-                                                    onDragStart = {
-                                                        accX = 0f
-                                                        accY = 0f
-                                                        val cur = state.tiles.firstOrNull { it.id == t.id }
-                                                        if (cur != null) {
-                                                            w0 = cur.w
-                                                            h0 = cur.h
-                                                        }
-                                                    },
-                                                    onDrag = { change, amount ->
-                                                        change.consume()
+                                                // The touch is ours the moment it lands (so holding a beat before dragging does not pick the whole tile up
+                                                // instead), and it follows the finger from the first pixel, with no slop to cross first.
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    down.consume()
+                                                    var accX = 0f
+                                                    var accY = 0f
+                                                    val start = state.tiles.firstOrNull { it.id == t.id } ?: return@awaitEachGesture
+                                                    val w0 = start.w
+                                                    val h0 = start.h
+                                                    while (true) {
+                                                        val ev = awaitPointerEvent()
+                                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                        if (!ch.pressed) break
+                                                        val amount = ch.positionChange()
+                                                        if (amount == Offset.Zero) continue
+                                                        ch.consume()
                                                         accX += amount.x
                                                         accY += amount.y
                                                         val dw = w0 + sx * accX / (cellSize() + gapPx)
                                                         val dh = h0 + sy * accY / (cellHeight() + gapPx)
-                                                        val cur = state.tiles.firstOrNull { it.id == t.id }
-                                                        if (cur != null) {
-                                                            val opts = cur.allowedSizes(cols)
-                                                            // An axis only steers the size when this tile can actually change along it.
-                                                            val wVar = opts.map { it.first }.distinct().size > 1
-                                                            val hVar = opts.map { it.second }.distinct().size > 1
-                                                            val best = opts.minByOrNull { sz ->
-                                                                val ex = if (sx != 0 && wVar) sz.first - dw else (sz.first - w0).toFloat() * 4f
-                                                                val ey = if (sy != 0 && hVar) sz.second - dh else (sz.second - h0).toFloat() * 4f
-                                                                ex * ex + ey * ey
-                                                            }
-                                                            if (best != null && (best.first != cur.w || best.second != cur.h)) {
-                                                                state.resize(cur.id, best.first, best.second)
-                                                            }
+                                                        val cur = state.tiles.firstOrNull { it.id == t.id } ?: break
+                                                        val opts = cur.allowedSizes(cols)
+                                                        // An axis only steers the size when this tile can actually change along it.
+                                                        val wVar = opts.map { it.first }.distinct().size > 1
+                                                        val hVar = opts.map { it.second }.distinct().size > 1
+                                                        val best = opts.minByOrNull { sz ->
+                                                            val ex = if (sx != 0 && wVar) sz.first - dw else (sz.first - w0).toFloat() * 4f
+                                                            val ey = if (sy != 0 && hVar) sz.second - dh else (sz.second - h0).toFloat() * 4f
+                                                            ex * ex + ey * ey
                                                         }
-                                                    },
-                                                )
+                                                        if (best != null && (best.first != cur.w || best.second != cur.h)) {
+                                                            state.resize(cur.id, best.first, best.second)
+                                                        }
+                                                    }
+                                                }
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         // A quiet grip: a short bar lying along the edge, a small dot at the corner.
-                                        val grip = Modifier.clip(CircleShape).background(pal.onGround.copy(alpha = 0.5f))
+                                        val grip = Modifier.clip(KomaPill).background(pal.onGround.copy(alpha = 0.5f))
                                         Box(
                                             when {
                                                 sx != 0 && sy != 0 -> grip.size(10.dp)
@@ -784,7 +809,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                             .drawBehind {
                                 drawRoundRect(
                                     color = pal.onGround.copy(alpha = 0.45f),
-                                    cornerRadius = CornerRadius(20.dp.toPx()),
+                                    cornerRadius = CornerRadius(15.6.dp.toPx()),
                                     style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))),
                                 )
                             }
@@ -811,7 +836,12 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
         }
     }
     if (edit) {
-        EdgeFades(if (floatTop) barTop else 0.dp, barBottom)
+        // The fades run on under the status and navigation bars too, so no strip of bare wallpaper is left above or below them.
+        EdgeFades(
+            if (floatTop) barTop else 0.dp, barBottom,
+            bleedTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+            bleedBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        )
         Box(Modifier.align(Alignment.TopCenter).onSizeChanged { barTop = with(densityNow) { it.height.toDp() } }) { EditTopBar(state) }
         Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { barBottom = with(densityNow) { it.height.toDp() } }) { EditBar(state) }
     }
@@ -996,7 +1026,7 @@ private fun SpaceFrame(state: HomeState, tile: Tile, edit: Boolean, selected: Bo
                         width = 2.dp.toPx(),
                         pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
                     ),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.6.dp.toPx()),
                 )
             }
         ),
@@ -1145,6 +1175,7 @@ internal fun TileBody(
             }
         }
         Kind.FOCUS -> FocusTile(state, tile.w, tile.h, fill, ink)
+        Kind.SLEEP -> SleepTile(state, tile.w, tile.h, fill, ink)
         Kind.WIDGET -> {
             val id = tile.arg.toIntOrNull()
             if (id != null) WidgetTile(state, id, fill, ink)
@@ -1382,7 +1413,7 @@ private fun StackDots(
         val al by androidx.compose.animation.core.animateFloatAsState(if (on) 0.9f else 0.35f, label = "dotA")
         Box(
             (if (horizontal) Modifier.width(len).height(3.dp) else Modifier.width(3.dp).height(len))
-                .clip(CircleShape).background(ink.copy(alpha = al))
+                .clip(KomaPill).background(ink.copy(alpha = al))
         )
     }
     if (horizontal) {
@@ -1420,6 +1451,7 @@ internal fun onTileClick(state: HomeState, ctx: Context, tile: Tile) {
         Kind.CALC -> state.open(Screen.Calc)
         Kind.KAPPS -> state.open(Screen.Apps)
         Kind.ALARMS -> state.openClock(0)
+        Kind.SLEEP -> state.openClock(5)
         Kind.NOTE -> state.open(Screen.Notes)
         Kind.REMINDERS -> state.open(Screen.Tasks)
         Kind.FOCUS -> state.open(Screen.Focus)

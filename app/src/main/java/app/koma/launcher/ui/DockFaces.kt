@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -112,7 +111,7 @@ internal fun DockFace(state: HomeState, ctx: Context, tile: Tile, fill: Color, i
         Modifier.fillMaxSize().combinedClickable(onClick = tap, onLongClick = onChange),
         contentAlignment = Alignment.Center,
     ) {
-        if (lit) Box(Modifier.fillMaxSize().padding(5.dp).clip(RoundedCornerShape(16.dp)).background(ink))
+        if (lit) Box(Modifier.fillMaxSize().padding(5.dp).clip(KomaCorner(16.dp)).background(ink))
         if (kind == Kind.WEATHER) BasicText(text, style = display(21.sp, fg, (-0.03).em, 1f), maxLines = 1)
         else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
             Glyph(glyph, fg, if (text.isEmpty()) 24.dp else 20.dp, 2.2f)

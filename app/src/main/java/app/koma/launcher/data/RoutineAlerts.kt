@@ -27,7 +27,7 @@ object RoutineAlerts {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("koma", Context.MODE_PRIVATE)
 
     /** Minutes of warning the user chose. */
-    fun lead(ctx: Context) = sp(ctx).getInt("routine_lead", 15)
+    fun lead(ctx: Context) = sp(ctx).getInt("routine_lead", 30)
 
     private fun pre(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
         ctx, PRE_CODE, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_PRE),

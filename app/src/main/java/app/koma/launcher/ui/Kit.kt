@@ -33,8 +33,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -105,7 +103,7 @@ fun Pill(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier, heig
     Box(
         modifier
             .height(height.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(KomaCorner(50))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
@@ -122,13 +120,13 @@ fun KToggle(on: Boolean, onChange: (Boolean) -> Unit) {
     Box(
         Modifier
             .size(width = 46.dp, height = 28.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(KomaCorner(10.dp))
             .background(if (on) pal.tiles[0] else pal.onGround.copy(alpha = 0.18f))
             .clickable { onChange(!on) }
             .padding(4.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(Modifier.size(20.dp).clip(RoundedCornerShape(7.dp)).background(if (on) pal.ink else pal.onGround.copy(alpha = 0.8f)))
+        Box(Modifier.size(20.dp).clip(KomaCorner(7.dp)).background(if (on) pal.ink else pal.onGround.copy(alpha = 0.8f)))
     }
 }
 
@@ -136,7 +134,7 @@ fun KToggle(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun KCheck(on: Boolean) {
     val pal = LocalPalette.current
-    val shape = RoundedCornerShape(7.dp)
+    val shape = KomaCorner(7.dp)
     Box(
         Modifier.size(24.dp).clip(shape)
             .background(if (on) pal.tiles[0] else Color.Transparent)
@@ -199,7 +197,7 @@ val LocalFlat = androidx.compose.runtime.compositionLocalOf { false }
 /** The standalone card look for a row. Inside a [Group] it does nothing, because the group is the card. */
 @Composable
 fun Modifier.card(radius: androidx.compose.ui.unit.Dp = 18.dp): Modifier =
-    if (LocalFlat.current) this else this.clip(RoundedCornerShape(radius)).background(surfaceColor())
+    if (LocalFlat.current) this else this.clip(KomaCorner(radius)).background(surfaceColor())
 
 /**
  * One card holding several rows with a hairline between them, under an optional small title and above an optional hint.
@@ -217,7 +215,7 @@ fun Group(title: String? = null, hint: String? = null, content: @Composable () -
                 content = content,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(KomaCorner(20.dp))
                     .background(surfaceColor())
                     .androidx_drawLines(ys, line),
             ) { measurables, c ->
@@ -279,7 +277,7 @@ fun Dropdown(options: List<Pair<String, String>>, selected: String, title: Strin
                 options.forEach { (id, label) ->
                     val on = id == selected
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(RoundedCornerShape(14.dp))
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(KomaCorner(14.dp))
                             .background(if (on) pal.tiles[0].copy(alpha = 0.16f) else Color.Transparent)
                             .clickable {
                                 onSelect(id)
@@ -402,7 +400,7 @@ fun Modifier.collapsible(s: HeaderCollapse): Modifier = this
  * cut off. Put it above the content and below the buttons.
  */
 @Composable
-fun BoxScope.EdgeFades(top: Dp, bottom: Dp) {
+fun BoxScope.EdgeFades(top: Dp, bottom: Dp, bleedTop: Dp = 0.dp, bleedBottom: Dp = 0.dp) {
     // The page's own colour at a low strength, easing out slowly (a smoothstep) so there is no visible end to the shade.
     val g = LocalPalette.current.ground
     val soft = 30.dp
@@ -414,11 +412,11 @@ fun BoxScope.EdgeFades(top: Dp, bottom: Dp) {
         pos to g.copy(alpha = strong * ease)
     }.let { arr -> if (reverse) arr.reversedArray() else arr }
     if (top > 0.dp) Box(
-        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + soft)
+        Modifier.align(Alignment.TopCenter).offset(y = -bleedTop).fillMaxWidth().height(top + soft + bleedTop)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(*stops(0.55f, false))),
     )
     if (bottom > 0.dp) Box(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + soft)
+        Modifier.align(Alignment.BottomCenter).offset(y = bleedBottom).fillMaxWidth().height(bottom + soft + bleedBottom)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(*stops(0.55f, true))),
     )
 }
@@ -488,8 +486,8 @@ fun HeroBox(colour: Color = LocalPalette.current.tiles[0], content: @Composable 
     val pal = LocalPalette.current
     val others = pal.tiles.filter { it != colour }.ifEmpty { pal.tiles }
     Box(Modifier.fillMaxWidth().clip(TileShape).background(colour)) {
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 46.dp, y = (-56).dp).size(170.dp).clip(CircleShape).background(others[0].copy(alpha = 0.55f)))
-        Box(Modifier.align(Alignment.TopEnd).offset(x = (-30).dp, y = 74.dp).size(54.dp).clip(CircleShape).background(others[1 % others.size].copy(alpha = 0.6f)))
+        Box(Modifier.align(Alignment.TopEnd).offset(x = 46.dp, y = (-56).dp).size(170.dp).clip(KomaPill).background(others[0].copy(alpha = 0.55f)))
+        Box(Modifier.align(Alignment.TopEnd).offset(x = (-30).dp, y = 74.dp).size(54.dp).clip(KomaPill).background(others[1 % others.size].copy(alpha = 0.6f)))
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
@@ -514,7 +512,7 @@ fun PageHero(
         if (note.isNotEmpty()) BasicText(note, style = bodyStyle(pal.ink.copy(alpha = 0.75f), 13))
         if (chips.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             chips.forEach { c ->
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).background(pal.ink.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 5.dp)) {
+                Box(Modifier.clip(KomaCorner(8.dp)).background(pal.ink.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 5.dp)) {
                     BasicText(c.uppercase(), style = monoStyle(pal.ink, 9, bold = true), maxLines = 1)
                 }
             }
@@ -537,8 +535,8 @@ fun ColourRow(selected: Int, label: String = "Colour", onPick: (Int) -> Unit) {
         Row(Modifier.weight(2f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             (listOf(-1) + pal.all.indices.toList()).forEach { c ->
                 Box(
-                    Modifier.size(26.dp).clip(CircleShape).background(if (c < 0) pal.onGround.copy(alpha = 0.2f) else pal.all[c])
-                        .then(if (selected == c) Modifier.border(2.5.dp, pal.onGround, CircleShape) else Modifier)
+                    Modifier.size(26.dp).clip(KomaPill).background(if (c < 0) pal.onGround.copy(alpha = 0.2f) else pal.all[c])
+                        .then(if (selected == c) Modifier.border(2.5.dp, pal.onGround, KomaPill) else Modifier)
                         .clickable { onPick(c) },
                     contentAlignment = Alignment.Center,
                 ) { if (c < 0) BasicText("A", style = monoStyle(pal.onGround, 10, bold = true)) }
@@ -558,7 +556,7 @@ object NoIndication : androidx.compose.foundation.IndicationNodeFactory {
 
 /** A tap target with no ripple: it dips a little and washes with [tint] (at [strength]) while held, fading in and out. */
 @Composable
-fun Modifier.softPress(tint: Color, shape: Shape = RoundedCornerShape(12.dp), strength: Float = 0.08f, onClick: () -> Unit): Modifier {
+fun Modifier.softPress(tint: Color, shape: Shape = KomaCorner(12.dp), strength: Float = 0.08f, onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
     val down by src.collectIsPressedAsState()
     val k by animateFloatAsState(if (down) 0.98f else 1f, label = "press")
@@ -573,7 +571,7 @@ fun Modifier.softPress(tint: Color, shape: Shape = RoundedCornerShape(12.dp), st
 fun CircleBtn(glyph: String, accent: Boolean = false, onClick: () -> Unit) {
     val pal = LocalPalette.current
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(if (accent) pal.tiles[0] else surfaceColor(0.1f)).clickable(onClick = onClick),
+        Modifier.size(48.dp).clip(KomaPill).background(if (accent) pal.tiles[0] else surfaceColor(0.1f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, if (accent) pal.ink else pal.onGround, 22.dp, if (accent) 2.6f else 2.2f) }
 }
@@ -585,13 +583,13 @@ fun PillNav(items: List<Pair<String, String>>, selected: Int, modifier: Modifier
     val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     if (land) {
         Column(
-            modifier.padding(vertical = 8.dp).width(64.dp).fillMaxHeight().clip(RoundedCornerShape(32.dp)).background(surfaceColor(0.1f)).padding(6.dp),
+            modifier.padding(vertical = 8.dp).width(64.dp).fillMaxHeight().clip(KomaCorner(32.dp)).background(surfaceColor(0.1f)).padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items.forEachIndexed { i, (glyph, _) ->
                 val on = i == selected
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(if (on) pal.tiles[0] else Color.Transparent).clickable { onSelect(i) },
+                    Modifier.size(48.dp).clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent).clickable { onSelect(i) },
                     contentAlignment = Alignment.Center,
                 ) { Glyph(glyph, if (on) pal.ink else pal.onGround.copy(alpha = 0.55f), 22.dp, 1.8f) }
             }
@@ -603,13 +601,13 @@ fun PillNav(items: List<Pair<String, String>>, selected: Int, modifier: Modifier
         modifier.graphicsLayer {
             translationY = hide * (size.height + 24.dp.toPx())
             alpha = 1f - hide
-        }.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(CircleShape).background(surfaceColor(0.1f)).padding(6.dp),
+        }.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items.forEachIndexed { i, (glyph, name) ->
             val on = i == selected
             Row(
-                Modifier.weight(if (on) 2.3f else 1f).height(52.dp).clip(CircleShape)
+                Modifier.weight(if (on) 2.3f else 1f).height(52.dp).clip(KomaPill)
                     .background(if (on) pal.tiles[0] else Color.Transparent).clickable(enabled = hide < 0.5f) { onSelect(i) },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -690,7 +688,7 @@ fun BigPage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // A big touch area (56dp), set in from the screen edge where the system's back gesture can swallow taps.
-            Box(Modifier.size(56.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).clip(KomaPill).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Glyph("back", pal.onGround, 24.dp, 2.2f)
             }
             BasicText(title.uppercase(), style = dispStyle(pal.onGround, 34), maxLines = 1, modifier = Modifier.weight(1f).padding(start = 6.dp))
@@ -712,7 +710,7 @@ fun BigPage(
 fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPalette.current
     val none = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    val shape = KomaCorner(topStart = 26.dp, topEnd = 26.dp)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(interactionSource = none, indication = null, onClick = onDismiss),
     ) {
@@ -728,7 +726,7 @@ fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? =
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(pal.onGround.copy(alpha = 0.25f)))
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(width = 36.dp, height = 4.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.25f)))
             if (header != null) {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = header)
             }

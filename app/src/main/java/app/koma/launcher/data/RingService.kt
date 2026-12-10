@@ -961,6 +961,42 @@ object ClockNotif {
         }
     }
 
+    /**
+     * A live "coming up" notice that counts down to [at], in the same style as the upcoming-alarm one. Posting again with the
+     * same [id] updates it in place, so changed times show at once.
+     */
+    fun postCountdown(ctx: Context, id: Int, title: String, detail: String, at: Long, lead: Long, open: PendingIntent?, actions: List<Notification.Action>) {
+        try {
+            channel(ctx)
+            fun post() {
+                val left = at - System.currentTimeMillis()
+                val pct = if (lead > 0L) (((lead - left) * 100L) / lead).toInt().coerceIn(0, 100) else 0
+                val text = leftText(left) + ", " + detail
+                val b = Notification.Builder(ctx, CH)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle(title).setContentText(text).setContentIntent(open)
+                    .setOnlyAlertOnce(true).setShowWhen(true).setWhen(at).setUsesChronometer(true).setChronometerCountDown(true)
+                    .setTimeoutAfter(left.coerceAtLeast(1000L))
+                if (Build.VERSION.SDK_INT >= 36) b.setOngoing(true)
+                val n = live(withProgress(b, pct), title, text, chipText(left), accent = 0)
+                actions.forEach { n.addAction(it) }
+                nm(ctx).notify(id, n.build())
+            }
+            post()
+            tickFor(ctx, id) {
+                val left = at - System.currentTimeMillis()
+                if (left <= 0L) 0L else { post(); tickDelay(left) }
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /** Takes a [postCountdown] notice away and stops its updates. */
+    fun clearCountdown(ctx: Context, id: Int) {
+        stopTick(id)
+        nm(ctx).cancel(id)
+    }
+
     fun postUpcoming(ctx: Context) {
         try {
             val (a, at) = nextAlarm(ctx) ?: return
@@ -976,7 +1012,7 @@ object ClockNotif {
                 val b = base(ctx, title, text).setShowWhen(true).setWhen(at).setUsesChronometer(true).setChronometerCountDown(true)
                 if (Build.VERSION.SDK_INT >= 36) b.setOngoing(true)
                 val n = live(withProgress(b, pct), title, text, chipText(left), accent = 0)
-                    .addAction(Notification.Action.Builder(null, "Turn off", act(ctx, Ring.ACTION_SKIP, 7210, a.id)).build())
+                    .addAction(Notification.Action.Builder(null, if (a.days != 0) "Skip today" else "Turn off", act(ctx, Ring.ACTION_SKIP, 7210, a.id)).build())
                     .build()
                 nm(ctx).notify(UPCOMING_ID, n)
             }
