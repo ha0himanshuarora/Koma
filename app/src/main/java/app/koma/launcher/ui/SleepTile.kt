@@ -56,7 +56,7 @@ private fun SlpFit(text: String, color: Color, maxSp: Int, modifier: Modifier = 
 @Composable
 private fun SlpBtn(glyph: String, fg: Color, onFg: Color, size: Dp, filled: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.size(size).clip(KomaCorner(size * 0.34f)).background(fg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Glyph(glyph, onFg, size * 0.46f, 2f, filled = filled)
+        Glyph(glyph, onFg.opaque(), size * 0.46f, 2f, filled = filled)
     }
 }
 
@@ -65,7 +65,7 @@ private fun SlpPill(text: String, fg: Color, onFg: Color, solid: Boolean, modifi
     Box(
         modifier.clip(KomaCorner(12.dp)).background(if (solid) fg else fg.copy(alpha = 0.16f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = label(if (solid) onFg else fg, 10.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp), softWrap = false, overflow = TextOverflow.Ellipsis) }
+    ) { BasicText(text, style = label(if (solid) onFg.opaque() else fg, 10.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp), softWrap = false, overflow = TextOverflow.Ellipsis) }
 }
 
 /**
@@ -148,7 +148,7 @@ fun SleepTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                             Box(
                                 Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(12.dp)).background(if (on) fg else fg.copy(alpha = 0.14f)).clickable { toggleSound(k) },
                                 contentAlignment = Alignment.Center,
-                            ) { Glyph(soundGlyph(k), if (on) fill else fg, 16.dp, 2f) }
+                            ) { Glyph(soundGlyph(k), if (on) fill.opaque() else fg, 16.dp, 2f) }
                         }
                     }
                 }

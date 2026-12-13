@@ -60,6 +60,22 @@ class Pref<T : Any>(private val sp: SharedPreferences, private val key: String, 
 class Prefs(sp: SharedPreferences) {
     init {
         live = this
+        migrateStyle(sp)
+    }
+
+    /**
+     * Solid, glass and tinted glass became one style, "default", with three settings. Whatever look was chosen before is carried
+     * over as the settings that make the same look; the drawer panel now follows the one style too.
+     */
+    private fun migrateStyle(sp: SharedPreferences) {
+        if (sp.getBoolean("style_v2", false)) return
+        val e = sp.edit()
+        when (sp.getString("tile_style", "solid")) {
+            "glass" -> e.putString("tile_style", "default").putInt("style_alpha", 42).putInt("style_tint", 0).putInt("style_border", 50)
+            "tint" -> e.putString("tile_style", "default").putInt("style_alpha", 32).putInt("style_tint", 100).putInt("style_border", 90)
+            "solid" -> e.putString("tile_style", "default").putInt("style_alpha", 0).putInt("style_tint", 100).putInt("style_border", 0)
+        }
+        e.remove("drawer_panel_style").putBoolean("style_v2", true).apply()
     }
 
     companion object {
@@ -101,7 +117,7 @@ class Prefs(sp: SharedPreferences) {
     /** Everything that makes up the look of the launcher, for saving as a preset. */
     fun lookSnapshot(): org.json.JSONObject = org.json.JSONObject()
         .put("palette_id", paletteId).put("theme_mode", themeMode).put("follow", follow).put("variant", variant)
-        .put("custom_seed", customSeed).put("ground", ground).put("tile_style", tileStyle).put("font", font)
+        .put("custom_seed", customSeed).put("ground", ground).put("tile_style", tileStyle).put("style_alpha", styleAlpha).put("style_tint", styleTint).put("style_border", styleBorder).put("style_blur", styleBlur).put("style_grain", styleGrain).put("font", font)
         .put("music_style", musicStyle).put("clock_style", clockStyle).put("clock_seconds", clockSeconds).put("clock_font", clockFont)
         .put("clock_tone", clockTone).put("text_scale", textScale).put("icon_style", iconStyle)
         .put("icon_shape", iconShape).put("tile_badge", tileBadge).put("bt_icon", btIcon).put("icon_pack", iconPack).put("force_icons", forceIcons)
@@ -117,7 +133,7 @@ class Prefs(sp: SharedPreferences) {
         fun b(k: String, f: (Boolean) -> Unit) { if (o.has(k)) f(o.getBoolean(k)) }
         s("palette_id") { paletteId = it }; s("theme_mode") { themeMode = it }; b("follow") { follow = it }
         s("variant") { variant = it }; i("custom_seed") { customSeed = it }; i("ground") { ground = it }
-        s("tile_style") { tileStyle = it }; s("font") { font = it }; s("clock_style") { clockStyle = it }; s("music_style") { musicStyle = it }
+        s("tile_style") { tileStyle = when (it) { "solid", "glass", "tint" -> "default"; else -> it } }; i("style_alpha") { styleAlpha = it }; i("style_tint") { styleTint = it }; i("style_border") { styleBorder = it }; i("style_blur") { styleBlur = it }; i("style_grain") { styleGrain = it }; s("font") { font = it }; s("clock_style") { clockStyle = it }; s("music_style") { musicStyle = it }
         b("clock_seconds") { clockSeconds = it }; s("clock_font") { clockFont = it }; s("clock_tone") { clockTone = it }
         i("text_scale") { textScale = it }; s("icon_style") { iconStyle = it }; s("icon_shape") { iconShape = it }; s("tile_badge") { tileBadge = it }; s("bt_icon") { btIcon = it }
         s("icon_pack") { iconPack = it }; b("force_icons") { forceIcons = it }; i("drawer_bg") { drawerBg = it }
@@ -140,8 +156,22 @@ class Prefs(sp: SharedPreferences) {
     var customSeed by Pref(sp, "custom_seed", 0xFFF2A541.toInt())
     /** 0 solid, 1 dimmed wallpaper, 2 clear wallpaper. */
     var ground by Pref(sp, "ground", 0)
-    // Tile look: "solid", "glass" (frosted like the drawer panel), "tint" (frosted, in the palette's colours), "metal" (brushed) or "wood" (grained).
-    var tileStyle by Pref(sp, "tile_style", "solid")
+    // The one surface style for tiles, the app drawer and search: "default" (see the three settings below) or a material such as "metal" or "wood".
+    var tileStyle by Pref(sp, "tile_style", "default")
+    /** The default style: how see-through surfaces are, 0 to 90 percent. */
+    var styleAlpha by Pref(sp, "style_alpha", 0)
+    /** The default style: 0 is the page's own colour, 100 is the tile's colour. */
+    var styleTint by Pref(sp, "style_tint", 100)
+    /** The default style: strength of the soft edge line, 0 to 100. */
+    var styleBorder by Pref(sp, "style_border", 0)
+    /** The default style: liquid glass, a blurred wallpaper behind surfaces, 0 to 100. Needs transparency. */
+    var styleBlur by Pref(sp, "style_blur", 0)
+    /** The default style: fine grain over see-through surfaces, 0 to 100. */
+    var styleGrain by Pref(sp, "style_grain", 0)
+    /** True when the default style lets the wallpaper show through. */
+    val seeThrough: Boolean get() = tileStyle == "default" && styleAlpha > 0
+    /** True when the default style is plain, opaque tile colour with no edge: the original solid look. */
+    val plainStyle: Boolean get() = tileStyle == "default" && styleAlpha == 0 && styleTint >= 100 && styleBorder == 0
 
     // Type and clock
     var font by Pref(sp, "font", "default")
@@ -204,11 +234,12 @@ class Prefs(sp: SharedPreferences) {
     var drawerHeight by Pref(sp, "drawer_height", 2)
     var drawerPanel by Pref(sp, "drawer_panel", true)
 
-    /** The drawer panel's style: "none", or any tile style. Empty until chosen, when the old frosted-panel switch decides. */
+    /** Kept only so older saved looks can still be read. The panel follows the one style now. */
     var drawerPanelStyle by Pref(sp, "drawer_panel_style", "")
     /** Palette index for the drawer panel, or -1 for the page colour. Only styles that take a colour use it. */
     var drawerPanelColor by Pref(sp, "drawer_panel_color", -1)
-    val drawerPanelLook: String get() = drawerPanelStyle.ifEmpty { if (drawerPanel) "glass" else "none" }
+    /** "none" with the panel off, else the one style. */
+    val drawerPanelLook: String get() = if (drawerPanel) tileStyle else "none"
     var drawerSearch by Pref(sp, "drawer_search", true)
     var drawerHeaders by Pref(sp, "drawer_headers", true)
     /** "alpha", "za", "recent" or "newest". */

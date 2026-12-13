@@ -55,6 +55,7 @@ fun Cassette(modifier: Modifier, body: Color, stripe: Color, label: Color, ink: 
 }
 
 private val catFur = Color(0xFF15110F)
+private val catRim = Color(0xFF362E29)
 private val catPink = Color(0xFFC98A8A)
 private val catIris = Color(0xFFC9892E)
 private val catPupil = Color(0xFF0B0806)
@@ -170,11 +171,19 @@ fun Cat(modifier: Modifier, mood: String = "cloud", cup: String? = null) {
         val s = minOf(size.width / 112f, size.height / 76f)
         translate(size.width - 112f * s, size.height - 76f * s) {
             scale(s, Offset.Zero) {
-                tri(catFur, 12f, 50f, 20f, 4f, 50f, 28f)
-                tri(catFur, 100f, 50f, 92f, 4f, 62f, 28f)
-                tri(catPink, 20f, 40f, 24f, 16f, 40f, 29f, 0.7f)
-                tri(catPink, 92f, 40f, 88f, 16f, 72f, 29f, 0.7f)
+                // Soft, slightly rounded ears and a head with a faint rim of light, so the dark fur still reads on dark tiles.
+                for (flip in listOf(false, true)) {
+                    val ear: DrawScope.() -> Unit = {
+                        val outer = Path().apply { moveTo(11f, 52f); quadraticTo(8f, 20f, 19f, 4f); quadraticTo(23f, 1f, 28f, 5f); quadraticTo(42f, 12f, 52f, 28f); close() }
+                        drawPath(outer, catFur)
+                        drawPath(outer, catRim, style = Stroke(1.2f))
+                        val inner = Path().apply { moveTo(18f, 40f); quadraticTo(16f, 22f, 21f, 12f); quadraticTo(32f, 18f, 40f, 30f); close() }
+                        drawPath(inner, catPink, alpha = 0.7f)
+                    }
+                    if (flip) scale(-1f, 1f, Offset(56f, 0f)) { ear() } else ear()
+                }
                 drawOval(catFur, Offset(8f, 22f), Size(96f, 88f))
+                drawOval(catRim, Offset(8f, 22f), Size(96f, 88f), style = Stroke(1.4f))
                 when (mood) {
                     "sun" -> {
                         for (cx in listOf(37f, 75f)) {
@@ -255,7 +264,8 @@ fun Cat(modifier: Modifier, mood: String = "cloud", cup: String? = null) {
                     }
                     else -> openEyes(14f, 9f, 3f, -3f)
                 }
-                tri(catPink, 52f, 65f, 60f, 65f, 56f, 69f)
+                val nose = Path().apply { moveTo(52f, 65f); quadraticTo(56f, 63f, 60f, 65f); quadraticTo(58f, 69f, 56f, 70f); quadraticTo(54f, 69f, 52f, 65f); close() }
+                drawPath(nose, catPink)
                 if (mood == "evening" && cup != null) drawCoffee(cup == "iced")
             }
         }

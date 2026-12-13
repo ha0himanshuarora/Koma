@@ -290,7 +290,7 @@ internal fun StepBtn(glyph: String, fg: Color, onFg: Color, size: androidx.compo
 @Composable
 private fun RoundBtn(glyph: String, fg: Color, onFg: Color, size: androidx.compose.ui.unit.Dp, filled: Boolean = true, onClick: () -> Unit) {
     Box(Modifier.size(size).clip(KomaCorner(size * 0.34f)).background(fg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Glyph(glyph, onFg, size * 0.46f, 2f, filled = filled)
+        Glyph(glyph, onFg.opaque(), size * 0.46f, 2f, filled = filled)
     }
 }
 
@@ -299,7 +299,7 @@ private fun PillBtn(text: String, fg: Color, onFg: Color, solid: Boolean, modifi
     Box(
         modifier.clip(KomaCorner(12.dp)).background(if (solid) fg else fg.copy(alpha = 0.16f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = label(if (solid) onFg else fg, 10.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 5.dp), softWrap = false) }
+    ) { BasicText(text, style = label(if (solid) onFg.opaque() else fg, 10.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 5.dp), softWrap = false) }
 }
 
 /** A countdown that rings when it ends. Start, pause, reset and pick the length right on the tile. */

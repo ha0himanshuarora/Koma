@@ -214,6 +214,7 @@ fun AppPopup(state: HomeState, app: AppInfo, anchorY: Float, onClose: () -> Unit
     androidx.compose.runtime.LaunchedEffect(Unit) { visible = true }
     val p by androidx.compose.animation.core.animateFloatAsState(if (visible) 1f else 0f, androidx.compose.animation.core.tween(180), label = "popup")
     fun tone(i: Int) = pal.tiles[i % pal.tiles.size]
+    ScrimTrack(0.4f * p)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f * p)).imePadding()
             .onGloballyPositioned { originY.floatValue = it.positionInRoot().y }

@@ -722,7 +722,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
         Box(
             mod.clip(KomaCorner(12.dp)).background(if (solid) fg else fg.copy(alpha = 0.16f)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { BasicText(text, style = label(if (solid) fill else fg, 11.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp)) }
+        ) { BasicText(text, style = label(if (solid) fill.opaque() else fg, 11.sp, bold = true), maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp)) }
     }
 
     @Composable
@@ -759,7 +759,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                     } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Btn("STRICT", Modifier.height(32.dp), solid = strictOn) { state.prefs.quickStrict = !strictOn }
                         Box(Modifier.size(44.dp).clip(KomaCorner(15.dp)).background(fg).clickable { start(state.prefs.focusMinutes) }, contentAlignment = Alignment.Center) {
-                            Glyph("play", fill, 20.dp, 2f, filled = true)
+                            Glyph("play", fill.opaque(), 20.dp, 2f, filled = true)
                         }
                     }
                 }
@@ -825,7 +825,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                             }
                             StepBtn("plus", fg, fill, 38.dp) { nudge(1) }
                             if (!chips) Box(Modifier.size(44.dp).clip(KomaCorner(15.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
-                                Glyph("play", fill, 20.dp, 2f, filled = true)
+                                Glyph("play", fill.opaque(), 20.dp, 2f, filled = true)
                             }
                         }
                         // Large (two rows, three or more wide): the Timer's presets with the play button beside them.
@@ -837,7 +837,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                                     shown.forEach { m -> Btn("${m}m", Modifier.weight(1f).height(34.dp), solid = m == fm) { state.prefs.focusMinutes = m } }
                                 }
                                 Box(Modifier.size(34.dp).clip(KomaCorner(12.dp)).background(fg).clickable { start(fm) }, contentAlignment = Alignment.Center) {
-                                    Glyph("play", fill, 16.dp, 2f, filled = true)
+                                    Glyph("play", fill.opaque(), 16.dp, 2f, filled = true)
                                 }
                             }
                         }

@@ -58,6 +58,7 @@ fun FolderCard(state: HomeState, onMenu: (AppInfo) -> Unit = {}, onPopup: (AppIn
     val shape = KomaCorner(28.dp)
     val byKey = remember(state.apps) { state.apps.associateBy { it.key } }
 
+    ScrimTrack(0.45f)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
             .clickable(interactionSource = none, indication = null) { state.openFolderId = null },

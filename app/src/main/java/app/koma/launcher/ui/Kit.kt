@@ -46,10 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.layout.onSizeChanged
-import kotlin.math.roundToInt
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
@@ -660,7 +658,7 @@ fun AppPage(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
             }
-            if (bottomBar) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { footer = with(density) { it.height.toDp() } }) { nav?.invoke() }
+            if (bottomBar) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { footer = with(density) { it.height.toDp() } }) { nav() }
         }
     }
     }
@@ -704,13 +702,14 @@ fun BigPage(
 
 /**
  * A bottom sheet over a dimmed screen. Tapping outside closes it.
- * [header] stays fixed at the top while the content below it scrolls.
+ * [header] stays fixed at the top and [footer] fixed at the bottom while the content between them scrolls.
  */
 @Composable
-fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? = null, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPalette.current
     val none = remember { MutableInteractionSource() }
     val shape = KomaCorner(topStart = 26.dp, topEnd = 26.dp)
+    ScrimTrack(0.5f)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(interactionSource = none, indication = null, onClick = onDismiss),
     ) {
@@ -734,10 +733,13 @@ fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? =
                 Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = if (header != null) 6.dp else 16.dp, bottom = 16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = if (header != null) 6.dp else 16.dp, bottom = if (footer != null) 8.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,
             )
+            if (footer != null) {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = footer)
+            }
         }
     }
 }

@@ -123,22 +123,26 @@ internal fun materialLook(style: String, pick: Int, tint: Color?, dark: Boolean)
  * drawer's text keeps reading well on them; "glass" is the frosted panel the drawer has always had.
  */
 @androidx.compose.runtime.Composable
-internal fun Modifier.drawerPanel(style: String, shape: androidx.compose.ui.graphics.Shape, ground: Color, line: Color, tone: Color, dark: Boolean, pick: Color? = null): Modifier {
+internal fun Modifier.drawerPanel(
+    style: String, shape: androidx.compose.ui.graphics.Shape, ground: Color, line: Color, tone: Color, dark: Boolean, pick: Color? = null,
+    transparency: Int = 42, tint: Int = 0, edge: Int = 50,
+): Modifier {
     val cut = this.clip(shape)
     return when {
-        style == "solid" -> cut.background(if (pick != null) lerp(ground, pick, 0.5f) else ground).border(1.dp, line, shape)
-        style == "tint" -> cut.background(lerp(ground, pick ?: tone, if (pick != null) 0.4f else 0.22f).copy(alpha = 0.78f)).border(1.dp, line, shape)
+        // The default style: the page colour moved toward the tile colour by "tint", as see-through as "transparency" says, with an edge line.
+        style == "default" -> cut.liquidGlass(shape, transparency > 0).background(lerp(ground, pick ?: tone, (tint / 100f) * (if (pick != null) 0.5f else 0.3f)).copy(alpha = 1f - transparency / 100f))
+            .then(if (edge > 0) Modifier.border(1.dp, line.copy(alpha = (edge / 100f) * 0.35f), shape) else Modifier)
         isMaterial(style) -> {
             val look = materialLook(style, 0, pick ?: ground, dark)
             cut.background(look.fill).tileTexture(style, 11, look.fill.luminance() < 0.35f, pick ?: tone, shape, under = true)
         }
-        else -> cut.background(ground.copy(alpha = 0.58f)).border(1.dp, line, shape)
+        else -> cut.background(ground).border(1.dp, line, shape)
     }
 }
 
 /** Every tile style, in the order they are offered. */
 internal val TILE_STYLES = listOf(
-    "solid" to "SOLID", "glass" to "GLASS", "tint" to "TINTED GLASS", "metal" to "METAL", "wood" to "WOOD", "leather" to "LEATHER",
+    "default" to "DEFAULT", "metal" to "METAL", "wood" to "WOOD", "leather" to "LEATHER",
     "carbon" to "CARBON FIBRE", "marble" to "MARBLE", "aurora" to "AURORA", "paper" to "PAPER", "concrete" to "CONCRETE", "ceramic" to "CERAMIC", "denim" to "DENIM",
 )
 

@@ -2,9 +2,7 @@ package app.koma.launcher.ui
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,12 +120,12 @@ fun TileStyleSheet(state: HomeState) {
     Sheet(onDismiss = close, header = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                BasicText("TILE STYLE", style = dispStyle(pal.onGround, 22))
+                BasicText("STYLE", style = dispStyle(pal.onGround, 22))
                 BasicText("STEP THROUGH THE STYLES", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 10))
             }
             Pill("DONE", pal.tiles[0], pal.ink, height = 36, onClick = close)
         }
-    }) {
+    }, footer = {
         // One line, like the date stepper in Stats: back, the style's name, forward. The tiles behind change as you step.
         val at = TILE_STYLES.indexOfFirst { it.first == prefs.tileStyle }.coerceAtLeast(0)
         val step = { d: Int -> prefs.tileStyle = TILE_STYLES[(at + d + TILE_STYLES.size) % TILE_STYLES.size].first }
@@ -142,6 +140,8 @@ fun TileStyleSheet(state: HomeState) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(line))
             Box(Modifier.weight(1f).fillMaxHeight().clickable { step(1) }, contentAlignment = Alignment.Center) { Glyph("chev", pal.onGround, 24.dp, 2.4f) }
         }
+    }) {
+        if (prefs.tileStyle == "default") StyleControls(state)
     }
 }
 

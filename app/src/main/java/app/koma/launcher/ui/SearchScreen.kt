@@ -216,6 +216,7 @@ private fun Modifier.searchFace(state: HomeState, shape: androidx.compose.ui.gra
     else this.drawerPanel(
         style, shape, pal.ground, pal.onGround.copy(alpha = 0.16f), pal.tiles[0], state.dark,
         state.prefs.drawerPanelColor.let { if (it >= 0) pal.all[it % pal.all.size] else null },
+        state.prefs.styleAlpha, state.prefs.styleTint, state.prefs.styleBorder,
     )
 }
 

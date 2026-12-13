@@ -19,7 +19,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
@@ -95,7 +94,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -269,13 +267,16 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
         }
         state.screen == Screen.Search -> Color.Black.copy(alpha = 0.5f)
         // Glass tiles need the wallpaper behind them, so a solid ground becomes the clear wallpaper.
-        state.prefs.ground == 0 && (state.prefs.tileStyle == "glass" || state.prefs.tileStyle == "tint") -> Color.Black.copy(alpha = 0.22f)
+        state.prefs.ground == 0 && state.prefs.seeThrough -> Color.Black.copy(alpha = 0.22f)
         state.prefs.ground == 0 -> pal.ground
         state.prefs.ground == 1 -> pal.ground.copy(alpha = 0.78f)
         else -> Color.Black.copy(alpha = 0.22f)
     }
 
+    val backdrop = rememberBackdrop(if (state.prefs.tileStyle == "default" && state.prefs.seeThrough) state.prefs.styleBlur else 0, groundColor, pal.tiles[0])
     CompositionLocalProvider(
+        LocalBackdrop provides backdrop,
+        LocalGrain provides (if (state.prefs.tileStyle == "default") state.prefs.styleGrain else 0),
         LocalPalette provides pal,
         androidx.compose.foundation.LocalIndication provides NoIndication,
         LocalIconCfg provides state.iconConfig(),
@@ -327,6 +328,8 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
             state.strictAsk?.let { go -> StrictConfirm(state, onConfirm = { state.strictAsk = null; go() }, onCancel = { state.strictAsk = null }) }
             if (state.standaloneExit == null) TourOverlay(state)
         }
+        // The dim of pop-ups and sheets also reaches the strip beside the camera, which the padding above leaves out.
+        if (!locked && !done) ScrimInsets()
     }
 }
 
@@ -360,6 +363,8 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
     var stackHover by remember { mutableStateOf<String?>(null) }
     // Same-size tile under the finger: reordering with it waits until the drop, so it does not slide away before a stack can form.
     var swapId by remember { mutableStateOf<String?>(null) }
+    // A gap a dragged component is over: dropping the component there uses the gap up.
+    var gapHover by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(overId) {
         stackHover = null
         if (overId != null) {
@@ -640,6 +645,11 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                                         dragPos.y in (o.y + th * 0.25f)..(o.y + th * 0.75f)
                                                 }
                                                 overId = if (centred) target?.id else null
+                                                // Passing over a gap with a component marks it to be used up on drop.
+                                                if (mover != null && mover.kind != Kind.SPACE) {
+                                                    if (target?.kind == Kind.SPACE) gapHover = target.id
+                                                    else if (target != null && target.id != mover.id) gapHover = null
+                                                }
                                                 if (!stackable && from >= 0 && to >= 0 && to != from) state.move(from, to)
                                             }
                                         },
@@ -647,6 +657,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                             val d = dragId
                                             val t = stackHover
                                             val sw = swapId
+                                            val gap = gapHover
                                             if (d != null && t != null) state.stackOnto(d, t)
                                             else if (d != null) {
                                                 if (sw != null) {
@@ -654,8 +665,9 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                                     val b = state.tiles.indexOfFirst { it.id == sw }
                                                     if (a >= 0 && b >= 0) state.move(a, b)
                                                 }
-                                                state.commitLayout()
+                                                if (gap != null) state.fillGap(gap) else state.commitLayout()
                                             }
+                                            gapHover = null
                                             swapId = null
                                             overId = null
                                             stackHover = null
@@ -663,6 +675,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                         },
                                         onDragCancel = {
                                             swapId = null
+                                            gapHover = null
                                             if (dragId != null) state.commitLayout()
                                             overId = null
                                             stackHover = null
@@ -809,7 +822,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                             .drawBehind {
                                 drawRoundRect(
                                     color = pal.onGround.copy(alpha = 0.45f),
-                                    cornerRadius = CornerRadius(15.6.dp.toPx()),
+                                    cornerRadius = CornerRadius(13.6.dp.toPx()),
                                     style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f))),
                                 )
                             }
@@ -865,8 +878,7 @@ private fun TileFrame(
         return
     }
     val look = state.prefs.tileStyle
-    val glass = look == "glass"
-    val frosted = look == "glass" || look == "tint"
+    val frosted = state.prefs.tileStyle == "default" && state.prefs.styleBorder > 0
     val material = isMaterial(look)
     val lk = tileLook(state, tile)
 
@@ -886,8 +898,9 @@ private fun TileFrame(
                 translationX = swipeX.value
                 translationY = swipeY.value
             }
+            .liquidGlass(TileShape, state.prefs.tileStyle == "default" && state.prefs.seeThrough)
             .then(if (material) Modifier.tileTexture(look, tile.id.hashCode(), lk.fill.luminance() < 0.35f, lk.base) else Modifier)
-            .then(if (frosted) Modifier.border(1.dp, if (glass) pal.onGround.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.3f), TileShape) else Modifier)
+            .then(if (frosted) Modifier.border(1.dp, edgeColor(state), TileShape) else Modifier)
             .then(if (selected) Modifier.border(3.dp, pal.onGround, TileShape) else Modifier)
             .then(
                 if (edit) Modifier
@@ -1026,7 +1039,7 @@ private fun SpaceFrame(state: HomeState, tile: Tile, edit: Boolean, selected: Bo
                         width = 2.dp.toPx(),
                         pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
                     ),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.6.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.6.dp.toPx()),
                 )
             }
         ),
@@ -1042,15 +1055,20 @@ internal class TileLook(val base: Color, val fill: Color, val ink: Color)
 @Composable
 internal fun Modifier.tileSurface(state: HomeState, lk: TileLook, shape: androidx.compose.ui.graphics.Shape, seed: Int): Modifier {
     val look = state.prefs.tileStyle
-    val glass = look == "glass"
-    return this.clip(shape).background(lk.fill)
+    return this.clip(shape).liquidGlass(shape, look == "default" && state.prefs.seeThrough).background(lk.fill)
         .then(if (isMaterial(look)) Modifier.tileTexture(look, seed, lk.fill.luminance() < 0.35f, lk.base, shape) else Modifier)
-        .then(if (glass || look == "tint") Modifier.border(1.dp, if (glass) state.palette.onGround.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.3f), shape) else Modifier)
+        .then(if (look == "default" && state.prefs.styleBorder > 0) Modifier.border(1.dp, edgeColor(state), shape) else Modifier)
+}
+
+/** The soft edge line of the default style: as strong as the setting says, dark-on-light or light-on-dark by how much tile colour it carries. */
+internal fun edgeColor(state: HomeState): Color {
+    val a = (state.prefs.styleBorder / 100f) * 0.35f
+    return if (state.prefs.styleTint < 50) state.palette.onGround.copy(alpha = a) else Color.White.copy(alpha = a)
 }
 
 /** The look of a dock part. Plain solid tiles keep the quiet grey the dock has always had (null); every other style themes it. */
 internal fun dockLook(state: HomeState, id: String, slot: Int): TileLook? =
-    if (state.prefs.tileStyle == "solid") null else tileLook(state, Tile(id, Kind.SEARCH, 1, 1), slot)
+    if (state.prefs.plainStyle) null else tileLook(state, Tile(id, Kind.SEARCH, 1, 1), slot)
 
 /** The automatic colour slot of component [i] in a stack: neighbours get different colours instead of one shared one. */
 internal fun stackSlot(stack: Tile, i: Int) = abs(stack.id.hashCode()) % 97 + i
@@ -1067,13 +1085,10 @@ internal fun tileLook(state: HomeState, tile: Tile, slot: Int = -1): TileLook {
         val pick = if (slot >= 0) slot else abs(tile.kind.ordinal * 7 + tile.arg.hashCode())
         return materialLook(look, pick, base, state.dark)
     }
-    // Glass: the same frosted look as the drawer panel. Tint: the tile's own colour, frosted and see-through.
-    val fill = when (look) {
-        "glass" -> pal.ground.copy(alpha = 0.58f)
-        "tint" -> base.copy(alpha = 0.68f)
-        else -> base
-    }
-    return TileLook(base, fill, if (look == "glass") pal.onGround else pal.ink)
+    // The default style: the page colour moved toward the tile's own colour by "tint", then as see-through as "transparency" says.
+    val tint = state.prefs.styleTint / 100f
+    val fill = androidx.compose.ui.graphics.lerp(pal.ground, base, tint).copy(alpha = 1f - state.prefs.styleAlpha / 100f)
+    return TileLook(base, fill, if (tint < 0.5f) pal.onGround else pal.ink)
 }
 
 /** What a tile draws inside its frame. Also used for each page of a stack. */
@@ -1088,7 +1103,7 @@ internal fun TileBody(
     base: Color,
 ) {
     val pal = state.palette
-    val glass = state.prefs.tileStyle == "glass"
+    val glass = state.prefs.tileStyle == "default" && state.prefs.styleTint < 50
     when (tile.kind) {
         Kind.CLOCK -> ClockTile(tile.w, tile.h, fill, ink, ClockArg.style(tile.arg).ifEmpty { state.prefs.clockStyle }, state.prefs.clockSeconds, ClockArg.image(tile.arg), ClockArg.design(tile.arg))
         Kind.DATE -> DateTile(tile.w, tile.h, fill, ink)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import app.koma.launcher.data.AppNote
 import app.koma.launcher.data.KomaNotificationListener
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -300,8 +299,8 @@ fun Drawer(state: HomeState) {
         val present = rows.filter { !it.pinned }.map { letterOf(it) }.toSet()
         if (sortMode == "alpha" || sortMode == "za") railLetters.filter { it in present } else emptyList()
     }
-    val panelShape = if (lh) KomaCorner(topStart = 20.dp, topEnd = 32.dp, bottomEnd = 32.dp, bottomStart = 32.dp)
-    else KomaCorner(topStart = 32.dp, topEnd = 20.dp, bottomEnd = 32.dp, bottomStart = 32.dp)
+    val panelShape = if (lh) KomaCorner(topStart = 14.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
+    else KomaCorner(topStart = 24.dp, topEnd = 14.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)) }
 
@@ -391,7 +390,8 @@ fun Drawer(state: HomeState) {
                     .then(if (tallFrac >= 1f) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxHeight * tallFrac))
                     .then(
                         if (panelOn) Modifier.drawerPanel(panelStyle, panelShape, pal.ground, pal.onGround.copy(alpha = 0.16f), pal.tiles[0], state.dark,
-                            state.prefs.drawerPanelColor.let { if (it >= 0) pal.all[it % pal.all.size] else null })
+                            state.prefs.drawerPanelColor.let { if (it >= 0) pal.all[it % pal.all.size] else null },
+                            state.prefs.styleAlpha, state.prefs.styleTint, state.prefs.styleBorder)
                         else Modifier
                     )
                     .padding(start = 18.dp, end = 12.dp, top = 20.dp, bottom = 14.dp),

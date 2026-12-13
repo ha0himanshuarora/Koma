@@ -4,8 +4,6 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -23,7 +21,6 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import java.time.LocalDate
-import java.time.ZoneId
 
 data class Person(val id: Long, val name: String, val lookup: String)
 

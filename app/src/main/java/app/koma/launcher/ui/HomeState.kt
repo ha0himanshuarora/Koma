@@ -238,11 +238,6 @@ class HomeState(private val context: Context) {
         if (fromHub) { fromHub = false; screen = Screen.Apps } else goHome()
     }
 
-    fun openFromHub(go: () -> Unit) {
-        go()
-        fromHub = true
-    }
-
     fun openClock(tab: Int = clockTab) {
         clockTab = tab
         clockPage = null
@@ -475,13 +470,6 @@ class HomeState(private val context: Context) {
     fun setClockFont(id: String) {
         prefs.clockFont = id
         Fonts.setClock(id)
-    }
-
-    /** The music style: used by every music tile, and by new ones until one is given a style in its own options. */
-    fun setMusicStyle(id: String) {
-        prefs.musicStyle = id
-        // Music tiles that picked their own style follow this choice too.
-        allOf(Kind.MUSIC).filter { MusicArg.style(it.arg).isNotEmpty() }.forEach { setArg(it.id, MusicArg.set(it.arg, style = "")) }
     }
 
     /** Every tile and stacked component of one kind. */
@@ -751,7 +739,7 @@ class HomeState(private val context: Context) {
         standaloneExit != null && screen != Screen.Home -> { standaloneExit?.invoke(); true }
         fromHub && screen != Screen.Apps -> { fromHub = false; pick = null; screen = Screen.Apps; true }
         screen != Screen.Home -> { pick = null; screen = Screen.Home; settingsPage = ""; true }
-        edit -> { finishEdit(); true }
+        edit -> { cancelEdit(); true }
         else -> false
     }
 
@@ -809,6 +797,8 @@ class HomeState(private val context: Context) {
     private fun insertTile(tile: Tile) {
         val target = stackTarget
         stackTarget = null
+        // A gap never goes into a stack.
+        if (target != null && tile.kind == Kind.SPACE) return
         if (target != null && tiles.any { it.id == target }) {
             stackInto(target, tile)
             return
@@ -839,6 +829,14 @@ class HomeState(private val context: Context) {
     /** Puts [child] into the stack made from tile [targetId]; a plain tile becomes a stack of itself plus the child. */
     fun stackInto(targetId: String, child: Tile) {
         val t = tiles.firstOrNull { it.id == targetId } ?: return rawInsert(child)
+        // Gaps do not stack: a component put on a gap takes its place, and a gap can not be put into a stack.
+        if (child.kind == Kind.SPACE) return
+        if (t.kind == Kind.SPACE) {
+            tiles = tiles.map { if (it.id == targetId) child.copy(w = t.w, h = t.h) else it }
+            selectedId = child.id
+            save()
+            return
+        }
         val kids = if (t.kind == Kind.STACK) t.children() else listOf(t)
         // A plain tile that becomes a stack gets a new id: the tile itself lives on as the first component, under its old one.
         val merged = if (t.kind == Kind.STACK) t.copy(arg = stackArg(kids + child))
@@ -869,6 +867,7 @@ class HomeState(private val context: Context) {
     /** Drops tile [dragId] onto tile [targetId]: it joins that tile's stack. Its widgets move along, they are not deleted. */
     fun stackOnto(dragId: String, targetId: String) {
         val d = tiles.firstOrNull { it.id == dragId } ?: return
+        if (d.kind == Kind.SPACE) return
         val t = tiles.firstOrNull { it.id == targetId } ?: return
         if (!canStack(d, t, gridCols)) return
         val incoming = if (d.kind == Kind.STACK) d.children() else listOf(d)
@@ -1028,6 +1027,13 @@ class HomeState(private val context: Context) {
     }
 
     fun commitLayout() = save()
+
+    /** A tile was dropped on a gap: the gap is used up and goes away, so the tile simply takes its place. */
+    fun fillGap(gapId: String) {
+        val g = tiles.firstOrNull { it.id == gapId && it.kind == Kind.SPACE } ?: return
+        tiles = tiles.filterNot { it.id == g.id }
+        save()
+    }
 
     suspend fun resetLayout() {
         val roles = withContext(Dispatchers.Default) { Defaults.resolveRoles(context.packageManager, apps) }

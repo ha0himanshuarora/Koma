@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -432,9 +431,10 @@ private fun ColourPage(state: HomeState) {
             hint = if (prefs.themeMode == "system") "Following your phone: currently ${if (state.dark) "dark" else "light"}." else null,
         ) {
             Dropdown(listOf("system" to "FOLLOW PHONE", "light" to "LIGHT", "dark" to "DARK"), prefs.themeMode, "Mode") { m -> state.theme { themeMode = m } }
-            Dropdown(TILE_STYLES, prefs.tileStyle, "Tile style") { prefs.tileStyle = it }
+            Dropdown(TILE_STYLES, prefs.tileStyle, "Style") { prefs.tileStyle = it }
             Dropdown(listOf("0" to "SOLID", "1" to "DIM WALLPAPER", "2" to "CLEAR WALLPAPER"), prefs.ground.toString(), "Home background") { prefs.ground = it.toInt() }
         }
+        if (prefs.tileStyle == "default") StyleControls(state)
     }
 }
 
@@ -868,8 +868,8 @@ private fun ColumnScope.DrawerBody(state: HomeState) {
         Dropdown(listOf("top" to "TOP", "bottom" to "BOTTOM"), prefs.drawerKoma, "Koma apps") { prefs.drawerKoma = it }
     }
     Group("OPTIONS") {
-        Dropdown(listOf("none" to "NONE") + TILE_STYLES, prefs.drawerPanelLook, "Panel") { prefs.drawerPanelStyle = it; prefs.drawerPanel = it != "none" }
-        if (prefs.drawerPanelLook.let { it != "none" && it != "glass" }) ColourRow(prefs.drawerPanelColor) { prefs.drawerPanelColor = it }
+        SwitchRow("Panel", "Uses the style chosen in Appearance", prefs.drawerPanel) { prefs.drawerPanel = it }
+        if (prefs.drawerPanel && (prefs.tileStyle != "default" || prefs.styleTint > 0)) ColourRow(prefs.drawerPanelColor) { prefs.drawerPanelColor = it }
         SwitchRow("Search bar", "", prefs.drawerSearch) { prefs.drawerSearch = it }
         SwitchRow("Section letters", if (byName) "" else "Sorted by name only", prefs.drawerHeaders && byName) { prefs.drawerHeaders = it }
         SwitchRow("Left-handed", "", prefs.leftHanded) { prefs.leftHanded = it }

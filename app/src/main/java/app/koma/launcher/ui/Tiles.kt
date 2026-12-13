@@ -106,7 +106,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import app.koma.launcher.data.IconSpec
 
-val TileShape = KomaCorner(20.dp)
+val TileShape = KomaCorner(16.dp)
 
 // ---- text styles -------------------------------------------------------------------------------
 
@@ -1249,7 +1249,9 @@ fun AppTile(
         Box(Modifier.padding(start = 10.dp, top = 10.dp).size(medal), contentAlignment = Alignment.Center) {
             run {
                 val solid = badge != "ring" && badge != "plain"
-                val tint = if (solid) bg else ink
+                // A see-through tile has no colour to cut the icon out in, so the icon takes a solid colour that contrasts with its medallion.
+                val cut = if (bg.alpha >= 0.95f) bg else if (ink.luminance() > 0.5f) Color(0xFF1B1918) else Color(0xFFF2EBE4)
+                val tint = if (solid) cut else ink
                 val frame = when (badge) {
                     "plain" -> Modifier
                     "ring" -> Modifier.clip(iconShapeOf("circle")).border(2.dp, ink, iconShapeOf("circle"))
