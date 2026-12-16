@@ -443,6 +443,7 @@ class RingService : Service() {
         if (info?.kind == "alarm" && info.id.isNotEmpty() && !snoozing) ClockStore.setSnoozeCount(this, info.id, 0)
         if (info?.kind == "alarm" && info.id.isNotEmpty() && !snoozing) ClockNotif.clearSnoozed(this, info.id)
         snoozing = false
+        Sync.changed()
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (e: Exception) {

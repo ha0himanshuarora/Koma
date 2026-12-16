@@ -92,6 +92,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
             Group("GENERAL") {
                 Dropdown(listOf("recents" to "RECENTS", "contacts" to "CONTACTS", "keypad" to "KEYPAD", "messages" to "MESSAGES"), prefs.phoneTab.let { if (it == "favs") "contacts" else it }, "Open on") { prefs.phoneTab = it }
                 Dropdown(listOf("first" to "FIRST NAME", "last" to "LAST NAME"), prefs.phoneSort, "Sort contacts by") { prefs.phoneSort = it }
+                Dropdown(listOf("right" to "RIGHT", "left" to "LEFT"), prefs.sliderSide, "Scroll handle side") { prefs.sliderSide = it }
                 SwitchRow("Group repeated calls", "One line for the same number in a day", prefs.phoneGroup) { prefs.phoneGroup = it }
             }
             Group("CALL SCREEN") {

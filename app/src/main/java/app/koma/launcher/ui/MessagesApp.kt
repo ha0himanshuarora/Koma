@@ -13,8 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -288,32 +286,22 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
         ThreadItem(state, ms, r, list, i, r.t.id in pinned, onClick = { openRow(r) }, onLong = { ms.selecting = true; if (r.t.id !in ms.selected) ms.selected.add(r.t.id) }, onCall = onCall, onRead = { toggleRead(r) }, q = q)
     }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The rows ahead of the conversations (set-up card, search, chips or result count), to turn a list position back into a conversation.
+    val lead = (if (!isDefault) 1 else 0) + 2
+    fun rowAt(idx: Int): ThreadRow? {
+        var i = idx - lead
+        if (i < 0) return null
+        if (pins.isNotEmpty()) { i -= 1; if (i < 0) return null; if (i < pins.size) return pins[i]; i -= pins.size }
+        if (pins.isNotEmpty() && rest.isNotEmpty()) i -= 1
+        return rest.getOrNull(i)
+    }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current + (if (ms.selecting) 84.dp else 0.dp)), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current + (if (ms.selecting) 84.dp else 0.dp)), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             if (!isDefault) item("role") {
                 Box(Modifier.padding(bottom = 8.dp)) { RoleCard(pal, "Koma reads your texts, but it needs to be your messaging app to send and receive them.", onSetUp = { setUp() }, title = "MAKE KOMA YOUR MESSAGING APP") }
             }
-            item("search") {
-                var focused by remember { mutableStateOf(false) }
-                val line by animateColorAsState(if (focused) pal.tiles[0] else Color.Transparent, label = "searchLine")
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(KomaCorner(20.dp)).background(surfaceColor(0.1f))
-                        .border(2.dp, line, KomaCorner(20.dp)).padding(start = 8.dp, end = 8.dp).height(52.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(36.dp).clip(KomaCorner(12.dp)).background(if (focused || q.isNotEmpty()) pal.tiles[0] else surfaceColor(0.1f)), contentAlignment = Alignment.Center) {
-                        Glyph("search", if (focused || q.isNotEmpty()) pal.ink else pal.onGround.copy(alpha = 0.7f), 20.dp, 2f)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (ms.query.isEmpty()) BasicText("Search messages", style = bodyStyle(pal.onGround.copy(alpha = 0.45f), 16), maxLines = 1)
-                        Field(ms.query, { ms.query = it }, "", Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused })
-                    }
-                    if (ms.query.isNotEmpty()) Box(Modifier.size(36.dp).clip(KomaCorner(12.dp)).clickable { ms.query = "" }, contentAlignment = Alignment.Center) {
-                        Glyph("close", pal.onGround.copy(alpha = 0.7f), 18.dp, 2f)
-                    }
-                }
-            }
+            item("search") { SearchField(ms.query, { ms.query = it }, "Search messages", Modifier.padding(bottom = 10.dp)) }
             if (q.isNotEmpty()) item("found") { ListHead(if (list.isEmpty()) "NO MATCHES" else "${list.size} ${if (list.size == 1) "CONVERSATION" else "CONVERSATIONS"} MATCH") }
             if (q.isEmpty()) item("chips") {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,6 +327,10 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
                 }
             }
         }
+        FastScroll(
+            listState, state.prefs.sliderSide == "right", top = LocalHeaderInset.current, bottom = LocalFooterInset.current,
+            label = { idx -> rowAt(idx.coerceAtLeast(lead))?.let { if (it.t.id in pinned && q.isEmpty()) "PINNED" else SmsLogic.dayLabel(it.t.date).uppercase() }.orEmpty() },
+        )
         if (ms.menu) MessagesMenu(state, ms)
         if (ms.selecting) SelectionBar(state, ms, rows, pinned, onCall = onCall, onMore = { more = true }, modifier = Modifier.align(Alignment.BottomCenter))
         if (addCat) NameDialog(state, "New category", "Category name", onDismiss = { addCat = false }) { name -> SmsMeta.addCategory(ctx, name); ms.filter = name.trim(); addCat = false; ms.reload() }

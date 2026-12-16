@@ -150,12 +150,18 @@ object ClockMath {
 /** Everything the Clock app keeps: alarms, alarm groups and world clock cities. Saves on every change. */
 class ClockModel(private val ctx: Context) {
     init {
-        live = this
+        synchronized(models) { models.add(java.lang.ref.WeakReference(this)) }
     }
 
     companion object {
-        /** The model the open launcher uses, so receivers can tell it that an alarm changed. */
-        @Volatile var live: ClockModel? = null
+        /** Every open window has its own model (the home screen, the Clock app), so a change from a notification must reach all of them. */
+        private val models = ArrayList<java.lang.ref.WeakReference<ClockModel>>()
+
+        /** Tells every open window that an alarm changed, so tiles and screens show it at once. */
+        fun refreshAll() {
+            val open = synchronized(models) { models.removeAll { it.get() == null }; models.toList() }
+            open.forEach { it.get()?.refresh() }
+        }
     }
 
     var alarms by mutableStateOf(ClockStore.alarms(ctx))
@@ -316,6 +322,12 @@ object Ring {
 /** Handles the alarm clock going off, and the buttons on the clock notifications. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        handle(ctx, intent)
+        // Whatever it did (skip, turn off, done, a ring starting), every open window shows it now.
+        Sync.changed()
+    }
+
+    private fun handle(ctx: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: ""
         when (intent.action) {
             Ring.ACTION_RING -> {
@@ -351,7 +363,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 } else {
                     AlarmCtl.schedule(ctx, a)
                 }
-                ClockModel.live?.refresh()
+                ClockModel.refreshAll()
                 ClockNotif.refreshUpcoming(ctx)
             }
             Ring.ACTION_PRE -> ClockNotif.postUpcoming(ctx)
@@ -370,20 +382,21 @@ class AlarmReceiver : BroadcastReceiver() {
                     val skipped = target.copy(skip = at)
                     ClockStore.saveAlarms(ctx, ClockStore.alarms(ctx).map { if (it.id == id) skipped else it })
                     AlarmCtl.schedule(ctx, skipped)
-                    ClockModel.live?.refresh()
+                    ClockModel.refreshAll()
                     ClockNotif.refreshUpcoming(ctx)
                     return
                 }
                 val list = ClockStore.alarms(ctx).map { if (it.id != id) it else it.copy(on = false, skip = 0L) }
                 ClockStore.saveAlarms(ctx, list)
                 AlarmCtl.cancel(ctx, id)
-                ClockModel.live?.refresh()
+                ClockModel.refreshAll()
                 ClockNotif.refreshUpcoming(ctx)
             }
             Ring.ACTION_UNSNOOZE -> {
                 ClockStore.setSnoozeCount(ctx, id, 0)
                 AlarmCtl.cancelSnooze(ctx, id)
                 ClockNotif.clearSnoozed(ctx, id)
+                ClockModel.refreshAll()
             }
             Ring.ACTION_TIMER_ADD -> TimerCtl.addMinute(ctx)
             Ring.ACTION_TIMER_CANCEL -> TimerCtl.cancelAndClear(ctx)

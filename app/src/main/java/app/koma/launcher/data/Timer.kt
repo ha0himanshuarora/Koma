@@ -13,6 +13,7 @@ class TimerReceiver : BroadcastReceiver() {
         ClockNotif.timerGone(ctx)
         RingLog.add(ctx, "timer fired")
         ClockNotif.ring(ctx, TimerCtl.ringInfo(len), goAsync())
+        Sync.changed()
     }
 }
 
@@ -49,6 +50,7 @@ object TimerCtl {
         } else {
             sp(ctx).edit().putLong("timer_end", end).putLong("timer_len", len).putLong("timer_left", left).apply()
         }
+        Sync.changed()
     }
 
     /** Sets the alarm for [endMs]. Uses the alarm-clock slot, so it is exact and needs no special permission. */

@@ -57,7 +57,7 @@ class Pick(val kind: String, val tileId: String?)
 class PendingWidget(val id: Int, val info: AppWidgetProviderInfo, val stage: String)
 
 /** Everything the home screen shows, plus the changes the user can make. Saved after every change. */
-class HomeState(private val context: Context) {
+class HomeState(private val context: Context) : app.koma.launcher.data.Syncable {
     companion object {
         /** Every window of Koma has its own state. Starting or ending focus in one must show in the others straight away. */
         private val windows = ArrayList<java.lang.ref.WeakReference<HomeState>>()
@@ -216,7 +216,15 @@ class HomeState(private val context: Context) {
         }
     }
 
+    /** A notification button, alarm or timer changed something: read the alarms, reminders and focus state again. */
+    override fun syncFromBackground() {
+        clock.refresh()
+        tasks = library.loadTasks()
+        refreshFocus()
+    }
+
     init {
+        app.koma.launcher.data.Sync.add(this)
         // Done on a reminder's notification changes the file; reload so the lists follow. Arm the next reminder too.
         ReminderCtl.onChanged = { tasks = library.loadTasks() }
         ReminderCtl.schedule(context)

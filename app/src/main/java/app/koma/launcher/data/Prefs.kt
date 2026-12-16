@@ -180,6 +180,8 @@ class Prefs(sp: SharedPreferences) {
     var styleGrain by Pref(sp, "style_grain", 0)
     /** The Phone app: the tab it opens on ("recents", "contacts" or "keypad"). */
     var phoneTab by Pref(sp, "phone_tab", "recents")
+    /** Which screen edge the fast-scroll handle sits on in long lists: "right" or "left". */
+    var sliderSide by Pref(sp, "slider_side", "right")
     /** The Phone app: contacts sorted by "first" or "last" name. */
     var phoneSort by Pref(sp, "phone_sort", "first")
     /** The Phone app: fold repeated calls from one number on one day into a single line. */

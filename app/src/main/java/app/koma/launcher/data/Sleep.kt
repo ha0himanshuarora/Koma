@@ -322,7 +322,7 @@ object Sleep {
             val n = a.copy(skip = until)
             ClockStore.saveAlarms(ctx, list.map { if (it.id == ALARM_ID) n else it })
             AlarmCtl.schedule(ctx, n)
-            ClockModel.live?.refresh()
+            ClockModel.refreshAll()
         } catch (e: Exception) {
             android.util.Log.e("KomaSleep", "skip alarm failed", e)
         }

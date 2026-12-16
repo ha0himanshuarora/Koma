@@ -209,9 +209,15 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
                 }
             }
             val topRoom = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current)
+            val right = state.prefs.sliderSide == "right"
+            // Rows ahead of the notes (search, label chips, empty icon), to turn a list position back into a note.
+            val lead = 1 + (if (showChips) 1 else 0) + (if (shown.isEmpty()) 1 else 0)
+            val noteLabel: (Int) -> String = { idx -> shown.getOrNull((idx - lead).coerceAtLeast(0))?.let { if (it.pinned) "PINNED" else app.koma.launcher.data.SmsLogic.dayLabel(it.updated).uppercase() }.orEmpty() }
+            Box(Modifier.weight(1f)) {
             if (grid) {
+                val gridState = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
                 LazyVerticalStaggeredGrid(
-                    StaggeredGridCells.Fixed(2), Modifier.weight(1f), contentPadding = topRoom,
+                    StaggeredGridCells.Fixed(2), Modifier.fillMaxSize(), state = gridState, contentPadding = topRoom,
                     verticalItemSpacing = 10.dp, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item(key = "search", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { searchBox() }
@@ -219,13 +225,17 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
                     if (shown.isEmpty()) item(key = "none", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { emptyIcon() }
                     staggeredItems(shown, key = { it.id }) { NoteCard(state, it, true, it.id in picked, { pick(it) }) { open(it) } }
                 }
+                FastScroll(gridState, right, noteLabel, top = LocalHeaderInset.current, bottom = LocalFooterInset.current)
             } else {
-                LazyColumn(Modifier.weight(1f), contentPadding = topRoom, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = topRoom, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item(key = "search") { searchBox() }
                     if (showChips) item(key = "labels") { labelRow() }
                     if (shown.isEmpty()) item(key = "none") { emptyIcon() }
                     items(shown, key = { it.id }) { NoteCard(state, it, false, it.id in picked, { pick(it) }) { open(it) } }
                 }
+                FastScroll(listState, right, noteLabel, top = LocalHeaderInset.current, bottom = LocalFooterInset.current)
+            }
             }
         }
 

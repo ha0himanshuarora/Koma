@@ -131,7 +131,9 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                 if (!group && to.isNotEmpty() && reachable) CircleBtn("phone") { PhoneLaunch.dial(ctx, to[0]) }
                 if (thread >= 0) CircleBtn("trash") { SmsMeta.trashThreads(ctx, listOf(thread)); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.chat = null; ms.reload() }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
                 val rev = shown.asReversed()
                 itemsIndexed(rev, key = { _, m -> m.key }) { i, m ->
                     val older = rev.getOrNull(i + 1)
@@ -151,6 +153,8 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                 if (shown.isEmpty()) item("empty") {
                     Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) { BasicText("No messages yet", style = bodyStyle(pal.onGround.copy(alpha = 0.5f), 14)) }
                 }
+            }
+            FastScroll(listState, state.prefs.sliderSide == "right", reversed = true, top = 8.dp, bottom = 8.dp, label = { idx -> shown.asReversed().getOrNull(idx)?.let { SmsLogic.dayLabel(it.date).uppercase() }.orEmpty() })
             }
             Box(Modifier.onSizeChanged { barH = with(density) { it.height.toDp() } }) {
                 if (picked.isNotEmpty()) {

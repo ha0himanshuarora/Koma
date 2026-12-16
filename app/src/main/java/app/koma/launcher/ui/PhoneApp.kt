@@ -153,7 +153,8 @@ fun PhoneApp(state: HomeState) {
     var callerFor by remember { mutableStateOf<String?>(null) }
     var addMenu by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<String?>(null) }
-    var voicemail by remember { mutableStateOf(false) }
+    // The search box in Recents and Contacts opens from the button in the header.
+    var searching by remember { mutableStateOf(false) }
     val msgs = remember { MessagesState() }
     androidx.compose.runtime.LaunchedEffect(msgs.settingsAsked) { if (msgs.settingsAsked) { msgs.settingsAsked = false; settingsSeg = 1; settings = true } }
     // Calls picked in Recents by a long press; while any are picked the list is in selection mode.
@@ -178,7 +179,7 @@ fun PhoneApp(state: HomeState) {
             if (req.tab == "messages") msgs.handle(req, ctx)
             if (req.number != null) typed = req.number
             if (req.ask) askFor = req.number
-            openId = null; settings = false; editor = null; callerFor = null; addMenu = null; picking = null; voicemail = false; expanded = null
+            openId = null; settings = false; editor = null; callerFor = null; addMenu = null; picking = null; expanded = null
             state.phoneRequest = null
         }
     }
@@ -331,11 +332,6 @@ fun PhoneApp(state: HomeState) {
         MessagesOverlay(state, msgs, snap?.book)
         return
     }
-    BackHandler(enabled = voicemail) { voicemail = false }
-    if (voicemail) {
-        VoicemailPage(state, snap?.book) { voicemail = false }
-        return
-    }
     if (settings) {
         PhoneSettings(state, snap?.book, msgs, settingsSeg, onChanged = { reload++ }) { settings = false }
         return
@@ -369,6 +365,7 @@ fun PhoneApp(state: HomeState) {
         sub = when (tab) { 0 -> if (picked.isNotEmpty()) "${picked.size} selected" else "Recents"; 1 -> if (picked.isNotEmpty()) "${picked.size} selected" else "Contacts"; 2 -> "Keypad"; else -> if (msgs.selecting) "${msgs.selected.size} selected" else "Messages" },
         onBack = { if (picked.isNotEmpty()) picked.clear() else if (!(tab == 3 && msgs.back())) state.exitApp() },
         actions = {
+            if ((tab == 0 || tab == 1) && picked.isEmpty()) CircleBtn("search", accent = searching || query.isNotEmpty()) { if (searching || query.isNotEmpty()) { searching = false; query = "" } else searching = true }
             if (tab == 1 && picked.isEmpty()) CircleBtn("plus") { startNew() }
             if (tab == 3) MessagesActions(msgs)
             else if (picked.isNotEmpty()) {
@@ -379,7 +376,7 @@ fun PhoneApp(state: HomeState) {
             }
             else CircleBtn("settings") { settingsSeg = if (tab == 3) 1 else 0; settings = true }
         },
-        nav = if ((msgs.selecting && tab == 3) || picked.isNotEmpty()) null else ({ PillNav(listOf("recents" to "RECENTS", "keypad" to "KEYPAD", "contacts" to "CONTACTS", "bubble" to "MESSAGES"), NAV_ORDER.indexOf(tab)) { tab = NAV_ORDER[it]; query = ""; expanded = null; msgs.clearSelection() } }),
+        nav = if ((msgs.selecting && tab == 3) || picked.isNotEmpty()) null else ({ PillNav(listOf("recents" to "RECENTS", "keypad" to "KEYPAD", "contacts" to "CONTACTS", "bubble" to "MESSAGES"), NAV_ORDER.indexOf(tab)) { tab = NAV_ORDER[it]; query = ""; searching = false; expanded = null; msgs.clearSelection() } }),
         floating = true,
     ) {
         if (tab == 3) {
@@ -406,31 +403,22 @@ fun PhoneApp(state: HomeState) {
         val entries = remember(rows) { rows.filterIsInstance<Section>().flatMap { it.rows } }
         val pickedRows = entries.filter { it.key in picked }
         BackHandler(enabled = picked.isNotEmpty()) { picked.clear() }
+        val listState = androidx.compose.runtime.key(tab) { androidx.compose.foundation.lazy.rememberLazyListState() }
+        // The rows before the first day or letter, so a position in the list can be turned back into its heading.
+        val lead = (if (tab == 0 && !isDefault && !state.prefs.phoneRoleHide) 1 else 0) + (if (searching || query.isNotEmpty()) 1 else 0) +
+            (if (tab == 0 && q.isNotEmpty()) 1 else 0) + (if (tab == 1 && snap.groups.isNotEmpty()) 1 else 0) + (if (rows.isEmpty()) 1 else 0)
         Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize(), state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current + 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (tab == 0 && !isDefault && !state.prefs.phoneRoleHide) item {
                 RoleCard(pal, "Use Koma's call screen, block numbers and decline with a message.", setUpRole, onClose = { state.prefs.phoneRoleHide = true })
             }
-            if (tab == 0) item {
-                Row(Modifier.fillMaxWidth().clip(KomaCorner(20.dp)).background(surfaceColor()).clickable { voicemail = true }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("mic", pal.onGround.copy(alpha = 0.7f), 22.dp, 1.8f)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        BasicText("Voicemail", style = bodyStyle(pal.onGround, 16, medium = true))
-                        BasicText("Call your mailbox or play messages", style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 13))
-                    }
-                }
-            }
-            if (tab == 1) item {
-                Row(Modifier.fillMaxWidth().clip(KomaPill).background(surfaceColor()).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("search", pal.onGround.copy(alpha = 0.55f), 20.dp, 1.8f)
-                    Spacer(Modifier.width(10.dp))
-                    Field(query, { query = it }, "Search contacts", Modifier.weight(1f))
-                }
+            if (searching || query.isNotEmpty()) item { SearchField(query, { query = it }, if (tab == 0) "Search calls" else "Search contacts", autoFocus = query.isEmpty()) }
+            if (tab == 0 && q.isNotEmpty()) item {
+                BasicText(if (entries.isEmpty()) "NO MATCHES" else "${entries.size} ${if (entries.size == 1) "CALL" else "CALLS"} MATCH", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true), modifier = Modifier.padding(start = 6.dp))
             }
             if (tab == 1 && snap.groups.isNotEmpty()) item {
                 val titles = snap.groups.map { it.title }.distinct()
@@ -444,7 +432,7 @@ fun PhoneApp(state: HomeState) {
             }
             if (rows.isEmpty()) item {
                 val msg = when {
-                    tab == 0 -> "No calls yet"
+                    tab == 0 -> if (q.isNotEmpty()) "No calls match" else "No calls yet"
                     q.isNotEmpty() -> "No contact matches"
                     else -> "No contacts"
                 }
@@ -465,6 +453,14 @@ fun PhoneApp(state: HomeState) {
                 }
             }
         }
+        FastScroll(
+            listState, state.prefs.sliderSide == "right", top = LocalHeaderInset.current, bottom = LocalFooterInset.current,
+            label = { idx ->
+                var i = (idx - lead).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+                while (i > 0 && rows[i] !is Head) i--
+                (rows.getOrNull(i) as? Head)?.text?.let { if (tab == 1) it.take(1).uppercase().let { l -> if (it == "Favourites") "★" else l } else it.uppercase() }.orEmpty()
+            },
+        )
         if (picked.isNotEmpty()) {
             val one = pickedRows.singleOrNull()?.takeIf { it.numbers().isNotEmpty() }
             val acts = mutableListOf<Triple<String, String, () -> Unit>>()
@@ -546,7 +542,13 @@ private fun buildItems(snap: PhoneSnapshot, tab: Int, q: String, group: String? 
         var day = ""
         var run = ArrayList<Entry>()
         fun flush() { if (run.isNotEmpty()) { out += Section(run); run = ArrayList() } }
+        val digitsQ = q.filter { it.isDigit() }
         for (g in snap.calls) {
+            if (q.isNotEmpty()) {
+                val who = snap.book.find(g.first.number)?.name.orEmpty()
+                val n = g.first.number
+                if (!who.contains(q, ignoreCase = true) && !n.contains(q) && !(digitsQ.isNotEmpty() && n.filter { it.isDigit() }.contains(digitsQ))) continue
+            }
             val d = PhoneData.dayLabel(g.first.date)
             if (d != day) { flush(); out += Head(d); day = d }
             run += CallEntryRow(g, snap.book.find(g.first.number))
