@@ -178,6 +178,30 @@ class Prefs(sp: SharedPreferences) {
     var styleBlur by Pref(sp, "style_blur", 0)
     /** The default style: fine grain over see-through surfaces, 0 to 100. */
     var styleGrain by Pref(sp, "style_grain", 0)
+    /** The Phone app: the tab it opens on ("recents", "contacts" or "keypad"). */
+    var phoneTab by Pref(sp, "phone_tab", "recents")
+    /** The Phone app: contacts sorted by "first" or "last" name. */
+    var phoneSort by Pref(sp, "phone_sort", "first")
+    /** The Phone app: fold repeated calls from one number on one day into a single line. */
+    var phoneGroup by Pref(sp, "phone_group", true)
+    /** The call screen layout, as in the clock's ring screen: classic, quiet, tiles, split or orbit. */
+    var callLayout by Pref(sp, "call_layout", "classic")
+    /** The call screen: the accent colour, as an index into the palette's tiles, or -1 for the first. */
+    /** Which SIM calls go out on: "ask" every time, "system" (let the phone choose), or a SIM's key. */
+    var callSim by Pref(sp, "call_sim", "ask")
+    var callAccent by Pref(sp, "call_accent", -1)
+    /** The call screen: show what Koma knows about a number that is not a contact. */
+    var callInfoCard by Pref(sp, "call_info_card", true)
+    /** The call screen: turn the screen off when the phone is held to the ear. */
+    var callProximity by Pref(sp, "call_proximity", true)
+    /** Reject calls from numbers that hide their number. */
+    var callBlockPrivate by Pref(sp, "call_block_private", false)
+    /** Reject calls from numbers that are not in the contacts. */
+    var callBlockUnknown by Pref(sp, "call_block_unknown", false)
+    /** The quick decline messages, one per line. Empty means the built-in ones. */
+    var callDeclines by Pref(sp, "call_declines", "")
+    /** The "make Koma your Phone app" card on Recents was closed. */
+    var phoneRoleHide by Pref(sp, "phone_role_hide", false)
     /** True when the default style lets the wallpaper show through. */
     val seeThrough: Boolean get() = tileStyle == "default" && styleAlpha > 0
     /** True when the default style is plain, opaque tile colour with no edge: the original solid look. */

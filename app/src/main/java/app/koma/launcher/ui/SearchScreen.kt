@@ -57,7 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** One line of app search: an installed app, or one of Koma's own apps (never both). */
-private class SearchApp(val label: String, val app: AppInfo?, val koma: KomaApp?) {
+internal class SearchApp(val label: String, val app: AppInfo?, val koma: KomaApp?) {
     /** The text to rank for [q]: the name, or the keyword that matched when the name does not. */
     fun matchText(q: String): String {
         if (koma == null || AppMatch.rank(label, q) >= 0) return label
@@ -77,25 +77,13 @@ fun SearchScreen(state: HomeState) {
     var query by remember { mutableStateOf("") }
     val focusReq = remember { FocusRequester() }
     val q = query.trim()
-    val engineName = Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: "the web"
 
     // Listed top to bottom, so the best match is the last one, right above the field.
-    val apps: List<SearchApp> = remember(state.apps, q) {
-        if (q.isEmpty()) {
-            state.recentApps().filter { FocusEngine.allows(it.pkg) }.take(5).reversed().map { SearchApp(it.label, it, null) }
-        } else {
-            // Koma's own apps that are flagged searchable sit among the installed ones and rank the same way.
-            val usable = state.apps.filter { FocusEngine.allows(it.pkg) }.map { SearchApp(it.label, it, null) } +
-                komaApps(state).filter { it.searchable }.map { SearchApp(it.name, null, it) }
-            app.koma.launcher.data.AppMatch.filter(usable, q) { it.matchText(q) }
-                .take(5)
-                .reversed()
-        }
-    }
-
-    val quick = remember(q) { Quick.answer(q) }
-    val contacts = rememberContacts(state, q)
-    val suggestions = rememberWebSuggestions(q)
+    val found = rememberSearch(state, q, limit = 5, recents = true)
+    val apps = found.apps
+    val quick = found.quick
+    val contacts = found.contacts
+    val suggestions = found.suggestions
 
     fun openApp(a: SearchApp) {
         if (a.app != null) state.launchThenHome(a.app.key) else a.koma?.let {
@@ -207,6 +195,30 @@ fun SearchScreen(state: HomeState) {
     }
 }
 
+/** What a search finds, the same for every place that searches: apps (best match last), a quick answer, people and web suggestions. */
+internal class SearchResults(val apps: List<SearchApp>, val quick: QuickAnswer?, val contacts: List<ContactHit>, val suggestions: List<String>)
+
+/**
+ * The one search behind Home search and the app drawer, so both find the same things; they only differ in how they show them.
+ * Installed apps and Koma's own apps rank together. With [recents], an empty search lists the recent apps. [limit] caps the apps.
+ */
+@Composable
+internal fun rememberSearch(state: HomeState, q: String, limit: Int? = null, recents: Boolean = false): SearchResults {
+    val pkg = LocalContext.current.packageName
+    val apps = remember(state.apps, q) {
+        if (q.isEmpty()) {
+            if (recents) state.recentApps().filter { FocusEngine.allows(it.pkg) }.take(5).reversed().map { SearchApp(it.label, it, null) } else emptyList()
+        } else {
+            // Koma's own apps that are flagged searchable sit among the installed ones and rank the same way.
+            val usable = state.apps.filter { FocusEngine.allows(it.pkg) && it.pkg != pkg }.map { SearchApp(it.label, it, null) } +
+                komaApps(state).filter { it.searchable }.map { SearchApp(it.name, null, it) }
+            app.koma.launcher.data.AppMatch.filter(usable, q) { it.matchText(q) }.let { if (limit != null) it.take(limit) else it }.reversed()
+        }
+    }
+    val quick = remember(q) { Quick.answer(q) }
+    return SearchResults(apps, quick, rememberContacts(state, q), rememberWebSuggestions(q))
+}
+
 /** The search panel and field, made in the app drawer's panel style and colour. With the drawer panel off they keep the plain dark surface. */
 @androidx.compose.runtime.Composable
 private fun Modifier.searchFace(state: HomeState, shape: androidx.compose.ui.graphics.Shape, lineAlpha: Float): Modifier {
@@ -224,7 +236,7 @@ internal fun runQuick(ctx: android.content.Context, a: QuickAnswer) {
     try {
         when (a.kind) {
             "url" -> ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.value)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            "phone" -> ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + a.value)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            "phone" -> PhoneLaunch.open(ctx, "keypad", a.value)
             else -> {
                 val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("Koma", a.value))

@@ -2,8 +2,6 @@ package app.koma.launcher.ui
 
 import app.koma.launcher.data.TimeFmt
 import android.content.Intent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -51,16 +49,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.koma.launcher.data.Ambient
@@ -87,51 +82,6 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
-// ---- look: pixel blocks ------------------------------------------------------------------------
-
-internal val Big = KomaCorner(36.dp)
-internal val Mid = KomaCorner(26.dp)
-
-@Composable
-internal fun cardBg() = surfaceColor(0.075f)
-
-@Composable
-internal fun deepBg() = surfaceColor(0.035f)
-
-private val digitBits = mapOf(
-    '0' to "111101101101111", '1' to "010010010010010", '2' to "111001111100111", '3' to "111001111001111",
-    '4' to "101101111001001", '5' to "111100111001111", '6' to "111100111101111", '7' to "111001001001001",
-    '8' to "111101111101111", '9' to "111101111001111",
-    'D' to "110101101101110", 'O' to "111101101101111", 'N' to "101111111101101", 'E' to "111100111100111",
-)
-
-/** Digits drawn from square blocks on a 3 x 5 grid, like the Blockit clock. */
-@Composable
-internal fun BlockText(text: String, color: Color, modifier: Modifier = Modifier, colon: Color = color.copy(alpha = 0.5f)) {
-    Canvas(modifier) {
-        var cells = 0
-        for (ch in text) cells += if (ch == ':') 1 else 3
-        cells += (text.length - 1).coerceAtLeast(0)
-        val c = minOf(size.width / cells, size.height / 5f)
-        var x = (size.width - cells * c) / 2f
-        val y0 = (size.height - 5 * c) / 2f
-        val sq = Size(c + 0.6f, c + 0.6f)
-        for (ch in text) {
-            if (ch == ':') {
-                drawRect(colon, Offset(x, y0 + c), sq)
-                drawRect(colon, Offset(x, y0 + 3 * c), sq)
-                x += 2 * c
-            } else {
-                val bits = digitBits[ch] ?: "000000000000000"
-                for (r in 0 until 5) for (k in 0 until 3) {
-                    if (bits[r * 3 + k] == '1') drawRect(color, Offset(x + k * c, y0 + r * c), sq)
-                }
-                x += 4 * c
-            }
-        }
-    }
-}
-
 private fun endsAt(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(TimeFmt.pattern(), Locale.getDefault()))
 
@@ -143,61 +93,6 @@ internal fun hhmm(min: Int): String {
 internal fun durText(min: Int) = if (min % 60 == 0) "${min / 60}h" else if (min < 60) "${min}m" else "${min / 60}h ${min % 60}m"
 
 // ---- shared controls ---------------------------------------------------------------------------
-
-/** A track with a knob. Drag the knob across to confirm. [reverse] puts the knob on the right, dragging left. */
-@Composable
-internal fun SlideTrack(label: String, glyph: String, reverse: Boolean, enabled: Boolean = true, knobBg: Color, knobInk: Color, onDone: () -> Unit) {
-    val pal = LocalPalette.current
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    var trackW by remember { mutableIntStateOf(0) }
-    val offset = remember { Animatable(0f) }
-    val knob = 60.dp
-    val maxX = (trackW - with(density) { (knob + 12.dp).toPx() }).coerceAtLeast(1f)
-    val done by rememberUpdatedState(onDone)
-    // The further it is dragged, the more the knob (and a little of the track) takes on the accent colour.
-    val p = if (enabled) (offset.value / maxX).coerceIn(0f, 1f) else 0f
-    val trackBase = cardBg()
-    val trackColor = androidx.compose.ui.graphics.lerp(trackBase, pal.tiles[0].copy(alpha = 0.32f).compositeOver(trackBase), p)
-    val knobColor = androidx.compose.ui.graphics.lerp(knobBg, pal.tiles[0], p)
-    val knobGlyph = androidx.compose.ui.graphics.lerp(knobInk, pal.ink, p)
-    Box(
-        Modifier.fillMaxWidth().height(72.dp).clip(Mid).background(trackColor).onSizeChanged { trackW = it.width },
-        contentAlignment = if (reverse) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        BasicText(
-            label,
-            style = monoStyle(pal.onGround, 12, bold = false),
-            modifier = Modifier.align(if (reverse) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 36.dp)
-                .graphicsLayer { alpha = (1f - offset.value / maxX).coerceIn(0f, 1f) },
-        )
-        Box(
-            Modifier
-                .padding(6.dp)
-                .offset { IntOffset(((if (reverse) -offset.value else offset.value)).roundToInt(), 0) }
-                .size(knob)
-                .clip(KomaCorner(22.dp))
-                .background(knobColor)
-                .pointerInput(maxX, enabled) {
-                    if (!enabled) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            if (offset.value > maxX * 0.88f) {
-                                done()
-                                scope.launch { offset.snapTo(0f) }
-                            } else scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 400f)) }
-                        },
-                        onDragCancel = { scope.launch { offset.animateTo(0f, spring()) } },
-                    ) { change, drag ->
-                        change.consume()
-                        val d = if (reverse) -drag else drag
-                        scope.launch { offset.snapTo((offset.value + d).coerceIn(0f, maxX)) }
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) { Glyph(glyph, knobGlyph, 26.dp, 2.4f, filled = glyph == "play") }
-    }
-}
 
 /** A horizontal ruler for a time of day. Drag left for later, right for earlier. Wraps around midnight. */
 @Composable
@@ -254,7 +149,7 @@ private fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId
 internal fun stepSize(cur: Int, dir: Int): Int = if (dir > 0) (if (cur < 5) 1 else if (cur < 60) 5 else 15) else (if (cur <= 5) 1 else if (cur <= 60) 5 else 15)
 
 /** One nudge of a focus length, never below 1 minute or above 8 hours. */
-internal fun stepMinutes(cur: Int, dir: Int): Int = (cur + dir * stepSize(cur, dir)).coerceIn(1, 480)
+internal fun stepMinutes(cur: Int, dir: Int, max: Int = 480): Int = (cur + dir * stepSize(cur, dir)).coerceIn(1, max)
 
 /** The minus / plus button. Its label is the size of the step it takes now (see [stepSize]); holding it repeats. */
 @Composable
@@ -348,10 +243,7 @@ private fun Header(state: HomeState) {
     val todays = FocusEngine.runs.filter { dateOf(it.start) == today }
     val min = todays.sumOf { it.minutes }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { state.exitApp() },
-            contentAlignment = Alignment.Center,
-        ) { Glyph("back", pal.onGround, 22.dp, 2.4f) }
+        CircleBtn("back") { state.exitApp() }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             BasicText("Focus", style = dispStyle(pal.onGround, 30))
             BasicText(
@@ -548,38 +440,24 @@ private fun buzz(ctx: android.content.Context) {
     }
 }
 
-/** The quiet, outlined version of the running page: pure black ground, dim blocks, thin outlines. Sits at the top and fills the screen. */
+/** The quiet, outlined version of the running page: the dim page, with the session's numbers on it. */
 @Composable
-private fun DimFocus(active: FocusActive, left: Long, frac: Float, modifier: Modifier) {
-    val line = Color.White.copy(alpha = 0.18f)
-    val digit = Color.White.copy(alpha = 0.34f)
-    val faint = Color.White.copy(alpha = 0.22f)
+private fun DimFocus(active: FocusActive, left: Long, frac: Float, onTouch: () -> Unit) {
     val total = left / 1000L
     val span = (active.until - active.start).coerceAtLeast(0L)
     val doneMin = if (active.start > 0L) ((span - left) / 60_000L).coerceAtLeast(0L) else 0L
-    // Everything drifts a few dp every minute so no pixel stays lit on an OLED screen.
-    val drift = ((total / 60) % 5).toInt() * 3 - 6
     val spaced = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)
-    Column(
-        modifier.background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.offset(x = drift.dp, y = drift.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.fillMaxWidth().height(200.dp).clip(Big).border(1.5.dp, line, Big)) {
-                BasicText(active.name.uppercase(), style = monoStyle(faint, 10), modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
-                BlockText("%02d:%02d".format(total / 3600, (total % 3600) / 60), digit, Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = 52.dp, bottom = 44.dp), colon = digit.copy(alpha = 0.6f))
-                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp).height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (i in 0 until 40) Box(Modifier.weight(1f).fillMaxHeight().background(if (i < (frac * 40).toInt()) digit else faint.copy(alpha = 0.12f)))
-                }
-            }
+    with(DimInk) {
+        DimPage(drift = ((total / 60) % 5).toInt() * 3 - 6, awake = false, keepOn = false, onTouch = onTouch) {
+            DimClockCard(active.name.uppercase(), "", "%02d:%02d".format(total / 3600, (total % 3600) / 60), frac)
             Row(Modifier.fillMaxWidth().height(176.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f).fillMaxHeight().clip(Big).border(1.5.dp, line, Big), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight().card(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         BlockText("%02d".format(total % 60), digit, Modifier.width(96.dp).height(70.dp))
                         BasicText("SEC", style = bodyStyle(digit, 14).copy(letterSpacing = spaced), modifier = Modifier.padding(top = 8.dp))
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().clip(Big).border(1.5.dp, line, Big), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Column(Modifier.weight(1f).fillMaxHeight().card(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     BasicText("ENDS", style = monoStyle(faint, 10))
                     BasicText(endsAt(active.until), style = bodyStyle(digit, 24, medium = true), maxLines = 1, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                     BasicText(if (active.strict) "STRICT" else "NORMAL", style = monoStyle(digit, 12, bold = true))
@@ -591,8 +469,6 @@ private fun DimFocus(active: FocusActive, left: Long, frac: Float, modifier: Mod
                 BasicText("$doneMin MIN IN", style = monoStyle(faint, 12))
             }
         }
-        Spacer(Modifier.weight(1f))
-        BasicText("TOUCH TO WAKE", style = monoStyle(faint.copy(alpha = 0.12f), 10), modifier = Modifier.padding(bottom = 24.dp))
     }
 }
 
@@ -1509,11 +1385,9 @@ fun FocusOnScreen(state: HomeState) {
     // After a quiet half minute the page turns black and outlined, so an OLED screen sits almost dark. A touch wakes it.
     var lastTouch by remember { mutableStateOf(System.currentTimeMillis()) }
     // When the always-on display wakes the screen, that counts as nobody looking: the dim page shows until the next touch.
-    val dim = (now - lastTouch > 30_000L || lastTouch < Aod.wokeAt) && left > 4000L
+    val dim = !awakeNow(lastTouch) && left > 4000L
     if (dim) {
-        DimFocus(active, left, frac, Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope { while (true) { awaitPointerEvent(); lastTouch = System.currentTimeMillis(); Aod.touched() } }
-        })
+        DimFocus(active, left, frac) { lastTouch = System.currentTimeMillis(); Aod.touched() }
         return
     }
     val totalSec = left / 1000L

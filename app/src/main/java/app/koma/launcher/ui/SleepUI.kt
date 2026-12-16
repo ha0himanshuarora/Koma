@@ -18,17 +18,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -396,8 +391,6 @@ fun SleepTimeSheet(state: HomeState) {
     }
 }
 
-private fun awakeNow(lastTouch: Long) = System.currentTimeMillis() - lastTouch <= 30_000L && lastTouch >= Aod.wokeAt
-
 @Composable
 private fun BedtimeScreen(state: HomeState) {
     val ctx = LocalContext.current
@@ -412,25 +405,10 @@ private fun BedtimeScreen(state: HomeState) {
             delay(if (System.currentTimeMillis() - lastTouch > 30_000L) 20_000L else 5_000L)
         }
     }
-    // The screen stays on and as dim as it goes while bedtime mode is open.
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        val act = ctx.activity()
-        val old = act?.window?.attributes?.screenBrightness ?: -1f
-        if (act != null) act.window.attributes = act.window.attributes.also { it.screenBrightness = 0.04f }
-        onDispose {
-            view.keepScreenOn = false
-            if (act != null) act.window.attributes = act.window.attributes.also { it.screenBrightness = old }
-        }
-    }
     AodEffect(state.prefs.aod)
     LaunchedEffect(now) { if (System.currentTimeMillis() >= Sleep.bedtimeWakeAt) Sleep.endBedtime(ctx) }
     BackHandler { Sleep.endBedtime(ctx) }
 
-    // Same look as the Focus dim page: black, outlined cards, block digits, drifting a little every minute (OLED).
-    val line = Color.White.copy(alpha = 0.18f)
-    val digit = Color.White.copy(alpha = 0.34f)
-    val faint = Color.White.copy(alpha = 0.22f)
     val awake = awakeNow(lastTouch)
     val (t, suffix) = ClockMath.parts(now.hour, now.minute, is24)
     val wakeAt = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(Sleep.bedtimeWakeAt), now.zone)
@@ -439,38 +417,18 @@ private fun BedtimeScreen(state: HomeState) {
     val frac = ((now.toInstant().toEpochMilli() - Sleep.bedtimeStart).toFloat() / span).coerceIn(0f, 1f)
     val drift = (now.minute % 5) - 2
     val playing = Ambient.playing
-    Column(
-        Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        lastTouch = System.currentTimeMillis()
-                        Aod.touched()
-                    }
-                }
-            }
-            .statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.weight(1f))
-        Column(Modifier.fillMaxWidth().offset(x = drift.dp, y = drift.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.fillMaxWidth().height(200.dp).clip(Big).border(1.5.dp, line, Big)) {
-                BasicText("BEDTIME", style = monoStyle(faint, 10), modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp))
-                if (suffix.isNotEmpty()) BasicText(suffix, style = monoStyle(faint, 12, bold = true), modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 20.dp))
-                BlockText(t, digit, Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = 52.dp, bottom = 44.dp), colon = digit.copy(alpha = 0.6f))
-                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp).height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (i in 0 until 40) Box(Modifier.weight(1f).fillMaxHeight().background(if (i < (frac * 40).toInt()) digit else faint.copy(alpha = 0.12f)))
-                }
-            }
+    // The same dim page as Focus, kept on and at its dimmest while bedtime mode is open.
+    with(DimInk) {
+    DimPage(drift = drift, awake = awake, keepOn = true, onTouch = { lastTouch = System.currentTimeMillis(); Aod.touched() }, centered = true) {
+            DimClockCard("BEDTIME", suffix, t, frac)
             Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight().clip(Big).border(1.5.dp, line, Big), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Column(Modifier.weight(1f).fillMaxHeight().card(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     BasicText("WAKE UP", style = monoStyle(faint, 10))
                     BasicText("$wt${if (ws.isEmpty()) "" else " $ws"}", style = bodyStyle(digit, 24, medium = true), maxLines = 1, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
                     BasicText("IN ${ClockMath.until(now, wakeAt).uppercase()}", style = monoStyle(faint, 10), maxLines = 1)
                 }
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(Big).border(1.5.dp, line, Big).clickable(enabled = awake) { toggleSound(if (playing >= 0) playing else Sleep.sound) },
+                    Modifier.weight(1f).fillMaxHeight().card().clickable(enabled = awake) { toggleSound(if (playing >= 0) playing else Sleep.sound) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     BasicText("SOUND", style = monoStyle(faint, 10))
@@ -491,14 +449,12 @@ private fun BedtimeScreen(state: HomeState) {
                         ) { Glyph(soundGlyph(k), if (on) digit else faint, 18.dp, 2.2f) }
                     }
                 }
-                VolumeBar(Modifier.fillMaxWidth().clip(Big).border(1.5.dp, line, Big).padding(14.dp), quiet = true)
+                VolumeBar(Modifier.fillMaxWidth().card().padding(14.dp), quiet = true)
                 Box(
                     Modifier.fillMaxWidth().height(64.dp).clip(KomaPill).border(1.5.dp, line, KomaPill).clickable { Sleep.endBedtime(ctx) },
                     contentAlignment = Alignment.Center,
                 ) { BasicText("END BEDTIME", style = monoStyle(digit, 13, bold = true)) }
             }
-        }
-        Spacer(Modifier.weight(1f))
-        if (!awake) BasicText("TOUCH TO WAKE", style = monoStyle(faint.copy(alpha = 0.12f), 10), modifier = Modifier.padding(bottom = 24.dp))
+    }
     }
 }

@@ -559,10 +559,10 @@ object Fonts {
 
 private fun hex(c: Color) = c.toArgb()
 
-/** Keeps the launcher's resolved colours so full-screen pages outside the launcher (the alarm) can match it. */
+/** Keeps the launcher's resolved colours (the tiles, then the wallpaper's extra colours) so full-screen pages outside the launcher (alarm, calls) can match it. */
 fun savePalette(ctx: android.content.Context, p: Palette) {
     try {
-        val s = (listOf(p.ground, p.ink, p.onGround) + p.tiles).joinToString(",") { hex(it).toString() }
+        val s = (listOf(p.ground, p.ink, p.onGround) + p.tiles + p.extra).joinToString(",") { hex(it).toString() }
         val sp = ctx.getSharedPreferences("koma", android.content.Context.MODE_PRIVATE)
         if (sp.getString("ring_pal", "") != s) sp.edit().putString("ring_pal", s).apply()
     } catch (e: Exception) {
@@ -573,7 +573,7 @@ fun savePalette(ctx: android.content.Context, p: Palette) {
 fun savedPalette(ctx: android.content.Context): Palette? = try {
     val v = ctx.getSharedPreferences("koma", android.content.Context.MODE_PRIVATE).getString("ring_pal", "") ?: ""
     val n = v.split(",").filter { it.isNotBlank() }.map { Color(it.toInt()) }
-    if (n.size < 4) null else Palette("saved", "Saved", n[0], n.drop(3), n[1], n[2])
+    if (n.size < 4) null else Palette("saved", "Saved", n[0], n.drop(3).take(5), n[1], n[2], n.drop(8))
 } catch (e: Exception) {
     null
 }

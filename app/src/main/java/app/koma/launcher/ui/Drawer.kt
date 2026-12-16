@@ -58,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawWithContent
@@ -126,7 +128,8 @@ fun Drawer(state: HomeState) {
     val sortMode = state.prefs.drawerSort
     val headersOn = state.prefs.drawerHeaders
     val hiddenSet = state.hiddenKeys
-    val rows = remember(state.apps, query, pick, active, sortMode, headersOn, hiddenSet, state.folders, state.prefs.drawerKoma) {
+    val found = rememberSearch(state, query.trim())
+    val rows = remember(state.apps, query, pick, active, sortMode, headersOn, hiddenSet, state.folders, state.prefs.drawerKoma, found.apps) {
         val q = query.trim()
         val list = ArrayList<DrawerRow>()
         // Hidden apps stay out of the list but turn up when you search for them.
@@ -160,11 +163,21 @@ fun Drawer(state: HomeState) {
             list += row
         }
         // While searching, the best match goes last so it sits at the bottom, next to the thumb.
-        val filtered = if (q.isEmpty()) list else app.koma.launcher.data.AppMatch.filter(list, q) { it.label }.reversed().toMutableList()
+        // Searching finds what Home search finds (installed apps and Koma's own, ranked together); only how it is shown differs.
+        val filtered = when {
+            q.isEmpty() -> list
+            pick == null -> found.apps.map { a -> if (a.koma != null) DrawerRow(a.label, null, KOMA_KEY + a.koma.id) else DrawerRow(a.label, a.app, null) }.toMutableList()
+            else -> app.koma.launcher.data.AppMatch.filter(list, q) { it.label }.reversed().toMutableList()
+        }
+        // Choosing an app for a tile, a dock slot or a gesture can also choose one of Koma's own.
+        if (pick != null && pick.kind != "group" && pick.kind != "folder" && pick.kind != "clock" && pick.kind != "music") {
+            val own = komaApps(state).filter { app.koma.launcher.data.AppMatch.rank(it.name, q) >= 0 }.map { DrawerRow(it.name, null, KOMA_KEY + it.id) }
+            filtered.addAll(0, own)
+        }
         val pinned = ArrayList<DrawerRow>()
         val koma = ArrayList<DrawerRow>()
         if (pick == null) {
-            if (q.isEmpty() || SETTINGS_LABEL.contains(q, ignoreCase = true)) koma += DrawerRow(SETTINGS_LABEL, null, SETTINGS_ID, pinned = true)
+            if (q.isEmpty()) koma += DrawerRow(SETTINGS_LABEL, null, SETTINGS_ID, pinned = true)
             if (q.isEmpty()) koma += DrawerRow(KAPPS_LABEL, null, KAPPS_ID, pinned = true)
             state.folders.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
                 .forEach { pinned += DrawerRow(it.name.ifBlank { "Folder" }, null, FOLDER_PREFIX + it.id, pinned = true) }
@@ -193,64 +206,66 @@ fun Drawer(state: HomeState) {
     }
     fun choose(row: DrawerRow) {
         val app = row.app
+        val key = app?.key ?: row.builtin?.takeIf { it.startsWith(KOMA_KEY) }
         when {
             row.builtin == SETTINGS_ID -> state.open(Screen.Settings)
             row.builtin == KAPPS_ID -> state.open(Screen.Apps)
             row.builtin == NEW_FOLDER_ID -> state.openFolderId = state.newFolder().id
             row.builtin?.startsWith(FOLDER_PREFIX) == true -> state.openFolderId = row.builtin.removePrefix(FOLDER_PREFIX)
-            app == null -> Unit
+            key == null -> Unit
             pick == null -> {
                 // Open the app first and only go Home once it covers Koma, so Home never flashes in between.
-                if (!state.launchThenHome(app.key)) state.screen = Screen.Home
+                if (!state.launchThenHome(key)) state.screen = Screen.Home
             }
+            app == null && (pick.kind == "group" || pick.kind == "folder" || pick.kind == "clock" || pick.kind == "music") -> Unit
             pick.kind == "group" && pick.tileId != null -> {
                 val tile = state.findTile(pick.tileId)
                 val keys = (tile?.arg ?: "").split("|").filter { it.isNotEmpty() }.toMutableList()
-                if (!keys.remove(app.key)) keys.add(app.key)
+                if (!keys.remove(key)) keys.add(key)
                 state.setArg(pick.tileId, keys.joinToString("|"))
             }
-            pick.kind == "folder" && pick.tileId != null -> state.toggleFolderApp(pick.tileId, app.key)
+            pick.kind == "folder" && pick.tileId != null -> state.toggleFolderApp(pick.tileId, key)
             pick.kind == "clock" -> {
-                state.prefs.clockApp = app.key
+                state.prefs.clockApp = key
                 state.pick = null
                 state.screen = Screen.Home
             }
             pick.kind == "music" && pick.tileId != null -> {
                 // The Today music strip is not a tile; it keeps its app in a setting.
-                if (pick.tileId == "today-music") state.prefs.todayMusic = app.key
-                else state.setArg(pick.tileId, MusicArg.set(state.findTile(pick.tileId)?.arg ?: "", app = app.key))
+                if (pick.tileId == "today-music") state.prefs.todayMusic = key
+                else state.setArg(pick.tileId, MusicArg.set(state.findTile(pick.tileId)?.arg ?: "", app = key))
                 state.pick = null
                 state.screen = Screen.Home
             }
             pick.kind == "dock" && pick.tileId != null -> {
-                state.setDockApp(pick.tileId.toIntOrNull() ?: 0, app.key)
+                state.setDockApp(pick.tileId.toIntOrNull() ?: 0, key)
                 state.pick = null
                 state.screen = Screen.Home
             }
             pick.kind.startsWith("hgesture-") -> {
-                state.setHomeGesture(pick.kind.removePrefix("hgesture-"), "app:" + app.key)
+                state.setHomeGesture(pick.kind.removePrefix("hgesture-"), "app:" + key)
                 state.pick = null
                 state.settingsPage = "gestures"
                 state.screen = Screen.Settings
             }
             pick.kind.startsWith("gesture-") && pick.tileId != null -> {
                 val t = state.findTile(pick.tileId)
-                state.setArg(pick.tileId, Gestures.assign(t?.arg ?: "", pick.kind.removePrefix("gesture-"), "app:" + app.key))
+                state.setArg(pick.tileId, Gestures.assign(t?.arg ?: "", pick.kind.removePrefix("gesture-"), "app:" + key))
                 state.pick = null
                 state.screen = Screen.Home
             }
             pick.kind == "stack" && pick.tileId != null -> {
-                state.stackApp(pick.tileId, app.key)
+                state.stackApp(pick.tileId, key)
                 state.pick = null
                 state.screen = Screen.Home
             }
             pick.kind == "assign" && pick.tileId != null -> {
-                state.assign(pick.tileId, app.key)
+                state.assign(pick.tileId, key)
                 state.pick = null
                 state.screen = Screen.Home
             }
             else -> {
-                state.add(Kind.APP, app.key)
+                state.add(Kind.APP, key)
                 state.pick = null
                 state.screen = Screen.Home
             }
@@ -418,9 +433,9 @@ fun Drawer(state: HomeState) {
                 }
                 Spacer(Modifier.height(10.dp))
                 val searching = query.isNotBlank() && pick == null
-                val quick = remember(query) { app.koma.launcher.data.Quick.answer(query) }
+                val quick = found.quick
                 val noApp = rows.none { !it.pinned }
-                val contacts = rememberContacts(state, query.trim())
+                val contacts = found.contacts
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -453,6 +468,11 @@ fun Drawer(state: HomeState) {
                 ) {
                     if (searching && quick != null) item(key = "quick") { QuickRow(state, quick) }
                     if (searching && noApp) item(key = "web") { WebRow(state, query.trim()) }
+                    if (searching && found.suggestions.isNotEmpty()) item(key = "suggestions") {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                            found.suggestions.forEach { SuggestionChip(state, it) }
+                        }
+                    }
                     if (searching) item(key = "contacts") { Column { ContactRows(state, query.trim(), contacts, onOpen = { state.goHome() }) } }
                     itemsIndexed(shown, key = { _, r -> r.header?.let { "h$it" } ?: ((r.app?.key ?: r.builtin) + r.pinned) }) { _, row ->
                         if (row.header == KOMA_HEADER) {
@@ -531,6 +551,7 @@ fun Drawer(state: HomeState) {
                                         row.builtin?.startsWith(FOLDER_PREFIX) == true -> "all"
                                         row.builtin == NEW_FOLDER_ID -> "widget"
                                         row.builtin == KAPPS_ID -> "all"
+                                        row.builtin?.startsWith(KOMA_KEY) == true -> state.komaOf(row.builtin)?.glyph ?: "all"
                                         else -> "settings"
                                     },
                                     40.dp, tint, pal.ink, pal.onGround,
@@ -553,6 +574,7 @@ fun Drawer(state: HomeState) {
                                         style = monoStyle(pal.onGround.copy(alpha = 0.6f), 8).copy(shadow = shadow),
                                     )
                                 }
+                                if (row.builtin?.startsWith(KOMA_KEY) == true) BasicText("KOMA APP", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 8).copy(shadow = shadow))
                                 if (row.builtin == NEW_FOLDER_ID) {
                                     BasicText("group apps and widgets", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 8).copy(shadow = shadow))
                                 }

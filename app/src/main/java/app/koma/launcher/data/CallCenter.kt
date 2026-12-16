@@ -1,0 +1,429 @@
+package app.koma.launcher.data
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.ContactsContract
+import android.telecom.Call
+import android.telecom.CallAudioState
+import android.telecom.InCallService
+import android.telecom.VideoProfile
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import app.koma.launcher.KomaAppActivity
+import app.koma.launcher.ui.komaAppIntent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** The state of a call (ringing, dialling, active, holding…). The system moved it to the call's details on newer phones. */
+val Call.callState: Int
+    @Suppress("DEPRECATION")
+    get() = if (Build.VERSION.SDK_INT >= 31) details.state else state
+
+/** What Koma knows about the other end of a call. [stats] and [spam] come from the call log and only exist for numbers that are not contacts. */
+data class CallMeta(
+    val number: String,
+    val hidden: Boolean,
+    val name: String,
+    val photo: String?,
+    val photoFull: String?,
+    val known: Boolean,
+    val region: String?,
+    val stats: CallStats?,
+    val spam: Boolean,
+) {
+    val title: String get() = name.ifBlank { if (hidden) "Private number" else number }
+}
+
+/** The call that has just finished, shown for a moment before the call screen closes. */
+class Ended(val title: String, val seconds: Long, val at: Long, val number: String = "", val known: Boolean = false)
+
+/**
+ * The calls in progress, as the call screen and the notifications see them. The phone's call service feeds it; everything
+ * that is read from a composable is Compose state, so the screen follows each change.
+ */
+object CallCenter {
+    val calls = mutableStateListOf<Call>()
+    val meta = mutableStateMapOf<Call, CallMeta>()
+    /** Goes up whenever any call changes, so a screen that reads it redraws. */
+    val rev = mutableIntStateOf(0)
+    val audio = mutableStateOf<CallAudioState?>(null)
+    val ended = mutableStateOf<Ended?>(null)
+    /** The other side asked to turn this call into a video call. */
+    val upgrade = mutableStateOf<Pair<Call, VideoProfile>?>(null)
+    /** The size of the other side's video, once known. */
+    val peerSize = mutableStateOf(0 to 0)
+
+    @Volatile var service: KomaInCallService? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val main = Handler(Looper.getMainLooper())
+
+    /** When a video call was asked for (the time), so that a call that comes up as voice only can say so. */
+    @Volatile var videoAsked = 0L
+
+    /**
+     * A video call that comes up as voice only (the SIM or network cannot do video, or the phone drops it) is not kept as a
+     * quiet voice call: the voice call is ended and the same person is called on Google Meet video instead. If Meet is not
+     * there the voice call stays and a message says why.
+     */
+    private fun checkVideoAsked(call: Call) {
+        if (videoAsked == 0L) return
+        if (System.currentTimeMillis() - videoAsked > 20_000L) { videoAsked = 0L; return }
+        if (VideoProfile.isVideo(call.details.videoState)) { videoAsked = 0L; return }
+        val state = call.callState
+        if (state != Call.STATE_DIALING && state != Call.STATE_CONNECTING && state != Call.STATE_ACTIVE) return
+        videoAsked = 0L
+        val ctx = service?.applicationContext ?: return
+        val number = call.details.handle?.schemeSpecificPart.orEmpty()
+        main.post {
+            if (number.isNotBlank() && PhoneEdit.meetVideo(ctx, number)) {
+                toast(ctx, "This SIM cannot do video here, so Meet is calling instead")
+                call.disconnect()
+            } else toast(ctx, "This SIM cannot do video here, and Google Meet is not installed")
+        }
+    }
+
+    private fun bump() { main.post { rev.intValue++ } }
+
+    /** The call the screen is about: one that is ringing, else the one in use, else one on hold. */
+    fun primary(): Call? {
+        rev.intValue
+        val shown = calls.filter { it.parent == null }
+        return shown.firstOrNull { it.callState == Call.STATE_RINGING }
+            ?: shown.firstOrNull { it.callState != Call.STATE_HOLDING && it.callState != Call.STATE_DISCONNECTED }
+            ?: shown.firstOrNull()
+    }
+
+    /** True when the screen is off or the phone is locked: the moment for a full-screen call. While the phone is in use a notification is enough. */
+    fun deviceIdle(ctx: Context): Boolean {
+        val pm = ctx.getSystemService(android.os.PowerManager::class.java)
+        val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+        return pm?.isInteractive != true || km?.isKeyguardLocked == true
+    }
+
+    /** The calls to list: people inside a conference are shown under the conference, not on their own. */
+    fun visible(): List<Call> { rev.intValue; return calls.filter { it.parent == null } }
+
+    private fun toast(ctx: Context, text: String) = main.post { android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_SHORT).show() }
+
+    /** Makes [target] the call in use. A call that is in use is put on hold first; if it cannot be held, it has to be ended instead. */
+    fun switchTo(ctx: Context, target: Call) {
+        val busy = visible().filter { it !== target && (it.callState == Call.STATE_ACTIVE || it.callState == Call.STATE_DIALING || it.callState == Call.STATE_CONNECTING) }
+        for (b in busy) {
+            if ((b.details.callCapabilities and Call.Details.CAPABILITY_HOLD) != 0) b.hold()
+            else { toast(ctx, "The other call cannot be put on hold yet. End it or wait until it connects."); return }
+        }
+        if (target.callState == Call.STATE_HOLDING) {
+            if (busy.isEmpty()) target.unhold() else main.postDelayed({ target.unhold() }, 500)
+        }
+    }
+
+    /** Joins two calls into a conference. The network decides when this is possible, so a refusal is explained rather than ignored. */
+    fun merge(ctx: Context, call: Call) {
+        val caps = call.details.callCapabilities
+        val partner = call.conferenceableCalls.firstOrNull() ?: visible().firstOrNull { it !== call && call in it.conferenceableCalls }
+        when {
+            (caps and Call.Details.CAPABILITY_MERGE_CONFERENCE) != 0 -> call.mergeConference()
+            partner != null -> call.conference(partner)
+            else -> toast(ctx, "Both calls have to be connected, one on hold, to join them. Your network may not allow conference calls.")
+        }
+    }
+
+    private val callback = object : Call.Callback() {
+        override fun onStateChanged(call: Call, state: Int) { if (state == Call.STATE_RINGING) rang.add(call); checkVideoAsked(call); bump(); service?.let { refreshNotes(it.applicationContext) } }
+        override fun onDetailsChanged(call: Call, details: Call.Details) { checkVideoAsked(call); bump() }
+        override fun onVideoCallChanged(call: Call, videoCall: InCallService.VideoCall?) { videoCall?.let { watchVideo(call, it) }; bump() }
+        override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: MutableList<Call>) { bump() }
+        override fun onChildrenChanged(call: Call, children: MutableList<Call>) { bump() }
+    }
+
+    private class VideoWatcher(val call: Call) : InCallService.VideoCall.Callback() {
+        override fun onSessionModifyRequestReceived(videoProfile: VideoProfile) { main.post { upgrade.value = call to videoProfile } }
+        override fun onSessionModifyResponseReceived(status: Int, requestedProfile: VideoProfile?, responseProfile: VideoProfile?) { bump() }
+        override fun onCallSessionEvent(event: Int) {}
+        override fun onPeerDimensionsChanged(width: Int, height: Int) { main.post { peerSize.value = width to height } }
+        override fun onCallDataUsageChanged(dataUsage: Long) {}
+        override fun onVideoQualityChanged(videoQuality: Int) {}
+        override fun onCameraCapabilitiesChanged(cameraCapabilities: VideoProfile.CameraCapabilities?) {}
+    }
+
+    private fun watchVideo(call: Call, vc: InCallService.VideoCall) {
+        try { vc.registerCallback(VideoWatcher(call)) } catch (e: Exception) { }
+    }
+
+    fun added(svc: KomaInCallService, call: Call) {
+        val ctx = svc.applicationContext
+        val prefs = CallPrefs.of(ctx)
+        val number = call.details.handle?.schemeSpecificPart.orEmpty()
+        val hidden = number.isBlank()
+        val ringing = call.callState == Call.STATE_RINGING
+        if (ringing && hidden && prefs.blockPrivate) {
+            call.reject(false, null)
+            return
+        }
+        @Suppress("DEPRECATION")
+        audio.value = svc.callAudioState
+        call.registerCallback(callback)
+        checkVideoAsked(call)
+        call.videoCall?.let { watchVideo(call, it) }
+        ended.value = null
+        if (calls.isEmpty()) screenShown = false
+        meta[call] = CallMeta(number, hidden, "", null, null, false, PhoneLogic.region(number), null, false)
+        if (ringing) rang.add(call)
+        calls.add(call)
+        bump()
+        if (!ringing) showScreen(ctx)
+        scope.launch {
+            val found = lookup(ctx, number)
+            main.post {
+                if (call !in calls) return@post
+                if (ringing && call.callState == Call.STATE_RINGING && !found.known && !hidden && prefs.blockUnknown) {
+                    call.reject(false, null)
+                    return@post
+                }
+                meta[call] = found
+                refreshNotes(ctx)
+                if (ringing && deviceIdle(ctx)) showScreen(ctx)
+                bump()
+            }
+            if (!found.known && !found.hidden) {
+                val full = withStats(ctx, found)
+                main.post {
+                    if (call in calls) { meta[call] = full; bump() }
+                }
+            }
+        }
+        if (!ringing) refreshNotes(ctx)
+    }
+
+    fun removed(svc: KomaInCallService, call: Call) {
+        val ctx = svc.applicationContext
+        if (call !in calls) return
+        val m = meta[call]
+        val connected = call.details.connectTimeMillis
+        val secs = if (connected > 0) (System.currentTimeMillis() - connected) / 1000 else 0L
+        call.unregisterCallback(callback)
+        calls.remove(call)
+        meta.remove(call)
+        // A call that rang and was never picked up (missed, declined, dropped by the caller) just ends: no page to say so.
+        val incoming = rang.remove(call) || (Build.VERSION.SDK_INT >= 29 && call.details.callDirection == Call.Details.DIRECTION_INCOMING)
+        val missed = incoming && connected <= 0
+        if (calls.isEmpty() && screenShown && !missed) {
+            ended.value = Ended(m?.title.orEmpty(), secs, System.currentTimeMillis(), m?.number.orEmpty(), m?.known == true)
+        }
+        bump()
+        refreshNotes(ctx)
+    }
+
+    /** Opens the call screen over whatever is on the phone, or over the lock screen. */
+    fun showScreen(ctx: Context, answer: Boolean = false) {
+        try {
+            ctx.startActivity(CallNotes.screenIntent(ctx).also { if (answer) it.putExtra(KomaAppActivity.EXTRA_ANSWER, true) })
+        } catch (e: Exception) {
+        }
+    }
+
+    // ---- actions the screen and the notifications share ----------------------------------------------------
+
+    fun answer(call: Call, audioOnly: Boolean = false) {
+        val v = if (audioOnly) VideoProfile.STATE_AUDIO_ONLY else call.details.videoState
+        call.answer(v)
+    }
+
+    fun reject(call: Call, message: String? = null) = call.reject(message != null, message)
+
+    @Suppress("DEPRECATION")
+    fun setMuted(on: Boolean) { service?.setMuted(on) }
+
+    @Suppress("DEPRECATION")
+    fun setRoute(route: Int) { service?.setAudioRoute(route) }
+
+    // ---- who is calling ------------------------------------------------------------------------------------
+
+    private fun lookup(ctx: Context, number: String): CallMeta {
+        val region = PhoneLogic.region(number)
+        if (number.isBlank()) return CallMeta("", true, "", null, null, false, null, null, false)
+        var name = ""
+        var photo: String? = null
+        var full: String? = null
+        var key: String? = null
+        try {
+            val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+            ctx.contentResolver.query(
+                uri,
+                arrayOf(ContactsContract.Contacts.DISPLAY_NAME, ContactsContract.Contacts.PHOTO_THUMBNAIL_URI, ContactsContract.Contacts.PHOTO_URI, ContactsContract.Contacts.LOOKUP_KEY),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) { name = c.getString(0) ?: ""; photo = c.getString(1); full = c.getString(2); key = c.getString(3) }
+            }
+        } catch (e: Exception) {
+        }
+        key?.let { k -> PhoneEdit.localUri(ctx, k)?.let { photo = it; full = it } }
+        return CallMeta(number, false, name, photo, full, name.isNotBlank(), region, null, false)
+    }
+
+    private fun withStats(ctx: Context, m: CallMeta): CallMeta = try {
+        val tail = PhoneData.tail(m.number)
+        val s = PhoneLogic.stats(PhoneData.recents(ctx, 400).filter { PhoneData.tail(it.number) == tail })
+        m.copy(stats = s, spam = PhoneLogic.looksSpammy(s, false))
+    } catch (e: Exception) {
+        m
+    }
+
+    // ---- notifications ----------------------------------------------------------------------------------
+
+    /** True while the full call screen is up over a locked or sleeping phone: it already has Answer and Decline, so the notification stays away. */
+    @Volatile var coverShown = false
+
+    /** True once the call screen has actually been up for the current call. A call that only ever rang as a notification ends quietly instead of opening the screen to say so. */
+    @Volatile var screenShown = false
+    private val rang = mutableSetOf<Call>()
+
+    fun refreshNotes(ctx: Context) {
+        val ringing = calls.firstOrNull { it.parent == null && it.callState == Call.STATE_RINGING }
+        if (ringing != null && !coverShown) CallNotes.incoming(ctx, ringing, meta[ringing]) else CallNotes.cancel(ctx, CallNotes.ID_IN)
+        val live = calls.firstOrNull { it.parent == null && it.callState != Call.STATE_RINGING && it.callState != Call.STATE_DISCONNECTED }
+        if (live != null) CallNotes.ongoing(ctx, live, meta[live]) else CallNotes.cancel(ctx, CallNotes.ID_ON)
+    }
+}
+
+/** The phone's call service: the system hands every call to it once Koma is the Phone app. The system plays the ringtone itself. */
+class KomaInCallService : InCallService() {
+    override fun onCreate() {
+        super.onCreate()
+        CallCenter.service = this
+    }
+
+    override fun onDestroy() {
+        if (CallCenter.service === this) CallCenter.service = null
+        super.onDestroy()
+    }
+
+    override fun onCallAdded(call: Call) = CallCenter.added(this, call)
+    override fun onCallRemoved(call: Call) = CallCenter.removed(this, call)
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onCallAudioStateChanged(audioState: CallAudioState) {
+        CallCenter.audio.value = audioState
+    }
+
+    override fun onBringToForeground(showDialpad: Boolean) {
+        // A ringing call while the phone is in use stays a notification; the screen opens when it is answered.
+        if (CallCenter.calls.isEmpty()) return
+        if (CallCenter.primary()?.callState == Call.STATE_RINGING && !CallCenter.deviceIdle(this)) return
+        CallCenter.showScreen(this)
+    }
+}
+
+/** Declining and hanging up from a notification. */
+class CallActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            DECLINE -> CallCenter.calls.firstOrNull { it.callState == Call.STATE_RINGING }?.reject(false, null)
+            HANGUP -> CallCenter.primary()?.disconnect()
+        }
+    }
+
+    companion object {
+        const val DECLINE = "app.koma.launcher.call.DECLINE"
+        const val HANGUP = "app.koma.launcher.call.HANGUP"
+    }
+}
+
+object CallNotes {
+    const val CH_IN = "koma_call_incoming"
+    const val CH_ON = "koma_call_ongoing"
+    const val ID_IN = 7101
+    const val ID_ON = 7102
+    private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+
+    fun screenIntent(ctx: Context): Intent =
+        komaAppIntent(ctx, "phone").putExtra(KomaAppActivity.EXTRA_CALL, true)
+
+    private fun manager(ctx: Context): NotificationManager = ctx.getSystemService(NotificationManager::class.java)
+
+    private fun channels(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = manager(ctx)
+        // The system rings by itself, so this channel only shows the call.
+        nm.createNotificationChannel(NotificationChannel(CH_IN, "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        })
+        nm.createNotificationChannel(NotificationChannel(CH_ON, "Ongoing call", NotificationManager.IMPORTANCE_LOW).apply {
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        })
+    }
+
+    private fun send(ctx: Context, id: Int, n: android.app.Notification) {
+        try { manager(ctx).notify(id, n) } catch (e: Exception) { }
+    }
+
+    fun cancel(ctx: Context, id: Int) {
+        try { manager(ctx).cancel(id) } catch (e: Exception) { }
+    }
+
+    fun incoming(ctx: Context, call: Call, m: CallMeta?) {
+        channels(ctx)
+        val title = m?.title ?: "Incoming call"
+        val person = Person.Builder().setName(title).setImportant(true).build()
+        val open = PendingIntent.getActivity(ctx, 1, screenIntent(ctx), FLAGS)
+        val answer = PendingIntent.getActivity(ctx, 2, screenIntent(ctx).putExtra(KomaAppActivity.EXTRA_ANSWER, true), FLAGS)
+        val decline = PendingIntent.getBroadcast(ctx, 3, Intent(ctx, CallActionReceiver::class.java).setAction(CallActionReceiver.DECLINE), FLAGS)
+        val video = VideoProfile.isVideo(call.details.videoState)
+        fun build(styled: Boolean) = NotificationCompat.Builder(ctx, CH_IN)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setContentTitle(title)
+            .setContentText(if (video) "Incoming video call" else "Incoming call")
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .addPerson(person)
+            .also { if (styled) it.setStyle(NotificationCompat.CallStyle.forIncomingCall(person, decline, answer)) else it.addAction(0, "Decline", decline).addAction(0, "Answer", answer) }
+            .build()
+        try { send(ctx, ID_IN, build(true)) } catch (e: Exception) { send(ctx, ID_IN, build(false)) }
+    }
+
+    fun ongoing(ctx: Context, call: Call, m: CallMeta?) {
+        channels(ctx)
+        val title = m?.title ?: "Call"
+        val person = Person.Builder().setName(title).build()
+        val open = PendingIntent.getActivity(ctx, 4, screenIntent(ctx), FLAGS)
+        val hangUp = PendingIntent.getBroadcast(ctx, 5, Intent(ctx, CallActionReceiver::class.java).setAction(CallActionReceiver.HANGUP), FLAGS)
+        val connected = call.details.connectTimeMillis
+        val b = NotificationCompat.Builder(ctx, CH_ON)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setContentTitle(title)
+            .setContentText(when (call.callState) {
+                Call.STATE_DIALING, Call.STATE_CONNECTING -> "Calling…"
+                Call.STATE_HOLDING -> "On hold"
+                else -> "Ongoing call"
+            })
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .addPerson(person)
+            .addAction(0, "Hang up", hangUp)
+        if (connected > 0 && call.callState == Call.STATE_ACTIVE) b.setUsesChronometer(true).setWhen(connected)
+        send(ctx, ID_ON, b.build())
+    }
+}

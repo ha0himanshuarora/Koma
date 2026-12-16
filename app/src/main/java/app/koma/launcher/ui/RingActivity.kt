@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,29 +34,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.koma.launcher.data.RingInfo
 import app.koma.launcher.data.RingService
 import app.koma.launcher.data.TimeFmt
-import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sign
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
@@ -169,28 +159,6 @@ private fun RingScreen(onAction: (String) -> Unit, onClose: () -> Unit) {
 
 // ---- shared bits ---------------------------------------------------------------------------------
 
-/** A superellipse: rounder than a rounded square, squarer than a circle. Starts at the top and runs clockwise. */
-private fun squirclePath(cx: Float, cy: Float, r: Float, n: Float = 4.6f): Path {
-    val p = Path()
-    val steps = 96
-    val e = 2f / n
-    for (i in 0..steps) {
-        val t = -Math.PI / 2 + 2 * Math.PI * i / steps
-        val c = cos(t).toFloat()
-        val s = sin(t).toFloat()
-        val x = cx + r * sign(c) * abs(c).pow(e)
-        val y = cy + r * sign(s) * abs(s).pow(e)
-        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-    }
-    p.close()
-    return p
-}
-
-private val SquircleShape = object : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(squirclePath(size.width / 2f, size.height / 2f, size.width / 2f))
-}
-
 /** The time as one line of display text, sized down as it gets longer so it never wraps. */
 @Composable
 private fun BigTime(text: String, color: Color, big: Int, mid: Int, small: Int, align: TextAlign = TextAlign.Center, modifier: Modifier = Modifier) {
@@ -211,18 +179,6 @@ private fun StateTitle(ui: RingUi, color: Color, size: Int = 30, align: TextAlig
 private fun ProgressBar(frac: Float, track: Color, fill: Color, modifier: Modifier = Modifier) {
     Box(modifier.height(4.dp).clip(KomaPill).background(track)) {
         Box(Modifier.fillMaxWidth(frac.coerceIn(0.001f, 1f)).height(4.dp).clip(KomaPill).background(fill))
-    }
-}
-
-/** A big button in the page's own colours: a word, and optionally a small line under it. */
-@Composable
-private fun ActionCard(title: String, sub: String, fill: Color, fg: Color, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(Mid).background(fill).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        BasicText(title, style = dispStyle(fg, 36), maxLines = 1)
-        if (sub.isNotEmpty()) BasicText(sub, style = monoStyle(fg.copy(alpha = 0.65f), 10))
     }
 }
 
@@ -460,16 +416,7 @@ private fun TilesRing(ui: RingUi) {
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().height(88.dp).clip(big).border(2.dp, pal.onGround, big).clickable { ui.stop() }.padding(horizontal = 26.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(ui.stopTitle, style = dispStyle(pal.onGround, 30), maxLines = 1)
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(56.dp).clip(KomaPill).background(pal.onGround), contentAlignment = Alignment.Center) {
-                Glyph("check", pal.ground, 26.dp, 2.4f)
-            }
-        }
+        OutlineAction(ui.stopTitle, big, 88.dp, 30, pal.onGround, pal.onGround, "check", pal.ground) { ui.stop() }
     }
 }
 
@@ -539,22 +486,7 @@ private fun OrbitRing(ui: RingUi) {
         }
         Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Box(Modifier.size(310.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val c = center
-                    val outer = size.minDimension / 2f
-                    for (i in 0 until 60) {
-                        val a = Math.toRadians(i * 6.0 - 90.0)
-                        val len = (if (i % 5 == 0) 20.dp else 13.dp).toPx()
-                        val dx = cos(a).toFloat()
-                        val dy = sin(a).toFloat()
-                        drawLine(
-                            if (i < lit) hero else off,
-                            Offset(c.x + dx * (outer - len), c.y + dy * (outer - len)),
-                            Offset(c.x + dx * outer, c.y + dy * outer),
-                            strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round,
-                        )
-                    }
-                }
+                OrbitTicks(lit, hero, off, Modifier.fillMaxSize())
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val t = ui.info.time
                     BasicText(t, style = dispStyle(pal.onGround, if (t.length <= 4) 76 else if (t.length <= 5) 62 else 44, -0.05f), maxLines = 1, softWrap = false)
@@ -581,10 +513,7 @@ private fun OrbitRing(ui: RingUi) {
                     BasicText(if (ui.timer) ui.info.time else "${ui.info.snooze} MIN  ·  ${ui.info.left} LEFT", style = monoStyle(pal.ink.copy(alpha = 0.65f), 10, bold = true), maxLines = 1)
                 }
             }
-            Box(
-                Modifier.weight(1f).fillMaxSize().clip(KomaPill).border(2.dp, pal.onGround, KomaPill).clickable { ui.stop() },
-                contentAlignment = Alignment.Center,
-            ) { BasicText(ui.stopTitle, style = dispStyle(pal.onGround, 20), maxLines = 1) }
+            OutlineAction(ui.stopTitle, KomaPill, 68.dp, 20, pal.onGround, modifier = Modifier.weight(1f)) { ui.stop() }
         }
     }
 }

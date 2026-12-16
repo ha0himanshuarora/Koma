@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.koma.launcher.data.AppLimit
 import app.koma.launcher.data.AppLimits
+import app.koma.launcher.data.ClockMath
 import app.koma.launcher.data.DayUsage
 import app.koma.launcher.data.FocusEngine
 import app.koma.launcher.data.TimeFmt
@@ -55,8 +56,7 @@ private fun dur(ms: Long): String {
     return when {
         ms <= 0L -> "0m"
         m < 1 -> "<1m"
-        m >= 60 -> if (m % 60 == 0) "${m / 60}h" else "${m / 60}h ${m % 60}m"
-        else -> "${m}m"
+        else -> durText(m)
     }
 }
 
@@ -71,9 +71,7 @@ private fun hourName(h: Int): String =
 
 private fun timeOf(ms: Long): String {
     val t = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalTime()
-    val h = t.hour
-    val mm = "%02d".format(t.minute)
-    return if (TimeFmt.is24()) "%02d:%s".format(h, mm) else "${if (h % 12 == 0) 12 else h % 12}:$mm ${if (h < 12) "AM" else "PM"}"
+    return ClockMath.text(t.hour, t.minute, TimeFmt.is24())
 }
 
 /** Totals per app across several days, longest first. */

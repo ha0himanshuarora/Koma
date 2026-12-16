@@ -155,7 +155,7 @@ fun FavsTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean) {
     fun call(p: Person) {
         scope.launch {
             val n = withContext(Dispatchers.IO) { Device.phoneOf(ctx, p.id) }
-            if (n != null) Device.dial(ctx, n)
+            if (n != null) PhoneLaunch.dial(ctx, n)
         }
     }
     Box(Modifier.fillMaxSize().clip(TileShape).background(bg).padding(12.dp)) {
@@ -213,7 +213,7 @@ fun CallsTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean) {
             val whenText = if (d.toLocalDate() == LocalDate.now()) d.format(DateTimeFormatter.ofPattern(TimeFmt.pattern())) else d.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).uppercase()
             val kind = when (r.type) { 3 -> "MISSED"; 2 -> "OUT"; 5 -> "DECLINED"; else -> "IN" }
             Row(
-                Modifier.fillMaxWidth().clickable { if (r.number.isNotEmpty()) Device.dial(ctx, r.number) },
+                Modifier.fillMaxWidth().clickable { if (r.number.isNotEmpty()) PhoneLaunch.dial(ctx, r.number) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -715,7 +715,7 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
         state.prefs.focusMinutes = m
         state.startFocusAsk(m, bag?.apps ?: emptyList(), state.prefs.quickStrict)
     }
-    fun mins(m: Int) = if (m < 60) "${m}m" else if (m % 60 == 0) "${m / 60}h" else "${m / 60}h ${m % 60}m"
+    fun mins(m: Int) = durText(m)
 
     @Composable
     fun Btn(text: String, mod: Modifier = Modifier, solid: Boolean = true, onClick: () -> Unit) {

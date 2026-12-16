@@ -343,7 +343,7 @@ private fun KindOptions(state: HomeState, tile: Tile) {
             ChipRow(app.koma.launcher.data.IconStyles.btIcons, state.prefs.btIcon, title = "Style") { state.prefs.btIcon = it }
         }
         Kind.APP -> Group("APP") {
-            ListRow("App", state.apps.firstOrNull { it.key == tile.arg }?.label ?: "Choose an app", onClick = {
+            ListRow("App", state.appLabel(tile.arg) ?: "Choose an app", onClick = {
                 state.sheetId = null
                 state.openDrawer(pickFor = Pick("assign", tile.id))
             })
@@ -359,7 +359,7 @@ private fun KindOptions(state: HomeState, tile: Tile) {
             Group("GESTURES") {
                 Gestures.names.forEach { (key, title) ->
                     val cur = gest[key] ?: ""
-                    val appLabel = if (cur.startsWith("app:")) state.apps.firstOrNull { it.key == cur.removePrefix("app:") }?.label ?: "App" else null
+                    val appLabel = if (cur.startsWith("app:")) state.appLabel(cur.removePrefix("app:")) ?: "App" else null
                     val options = Gestures.available(gest, key) + listOfNotNull(appLabel?.let { cur to "APP: ${it.uppercase()}" }) + ("app" to "OPEN AN APP...")
                     Dropdown(options, cur, title, "NOTHING") { v ->
                         if (v == "app") {
@@ -674,7 +674,7 @@ private fun StackSection(state: HomeState, tile: Tile) {
         ChipRow(listOf("" to "SLIDE UP / DOWN", "h" to "SLIDE LEFT / RIGHT"), tile.label, title = "Direction") { state.setStackDirection(tile.id, it) }
         kids.forEachIndexed { i, c ->
             val name = c.label.ifEmpty {
-                if (c.kind == Kind.APP) state.apps.firstOrNull { it.key == c.arg }?.label ?: "App" else c.kind.title
+                if (c.kind == Kind.APP) state.appLabel(c.arg) ?: "App" else c.kind.title
             }
             val isOpen = openId == c.id
             Row(
@@ -711,7 +711,7 @@ private fun StackSection(state: HomeState, tile: Tile) {
     // Options of the component picked above. Its size is the stack's, so there is no size choice here.
     val open = kids.firstOrNull { it.id == openId }
     if (open != null) {
-        val label = open.label.ifEmpty { if (open.kind == Kind.APP) state.apps.firstOrNull { it.key == open.arg }?.label ?: "App" else open.kind.title }
+        val label = open.label.ifEmpty { if (open.kind == Kind.APP) state.appLabel(open.arg) ?: "App" else open.kind.title }
         Group(
             "${label.uppercase()} IN THIS STACK",
             hint = "Size follows the stack (${tile.w}x${tile.h})",

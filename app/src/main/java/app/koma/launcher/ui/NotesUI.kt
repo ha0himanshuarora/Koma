@@ -1,9 +1,11 @@
 package app.koma.launcher.ui
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,6 +90,11 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
     var view by remember { mutableStateOf("all") }
     var binNote by remember { mutableStateOf<Note?>(null) }
     var confirmBin by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    // Notes picked by a long press; while any are picked, taps pick more and the bottom pill offers what can be done with them.
+    val picked = remember { mutableStateListOf<String>() }
+    var colorAsk by remember { mutableStateOf(false) }
+    var deleteAsk by remember { mutableStateOf(false) }
 
     val labels = state.notes.filter { it.trashed == 0L }.map { it.label }.filter { it.isNotEmpty() }.distinct().sorted()
     val v = if (view.startsWith("label:") && view.removePrefix("label:") !in labels) "all" else view
@@ -104,29 +112,60 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
         }
     }
     val grid = prefs.notesGrid
-    val open: (Note) -> Unit = { if (v == "bin") binNote = it else onOpen(it) }
+    val open: (Note) -> Unit = { if (picked.isNotEmpty()) { if (it.id in picked) picked.remove(it.id) else picked.add(it.id) } else if (v == "bin") binNote = it else onOpen(it) }
+    val pick: (Note) -> Unit = { if (it.id !in picked) picked.add(it.id) }
+    androidx.activity.compose.BackHandler(enabled = picked.isNotEmpty()) { picked.clear() }
+    val chosen = state.notes.filter { it.id in picked }
     val total = Notes.live(state.notes).size
 
     Box(Modifier.fillMaxSize()) {
         val navIds = listOf("all", "pinned", "lists", "archive", "bin")
         AppPage(
             "Notes",
-            "",
-            onBack = { state.exitApp() },
+            if (picked.isNotEmpty()) "${picked.size} selected" else "",
+            onBack = { if (picked.isNotEmpty()) picked.clear() else state.exitApp() },
             actions = {
-                if (v == "bin") {
+                if (picked.isNotEmpty()) {
+                    val all = shown.isNotEmpty() && picked.size >= shown.size
+                    CircleBtn("check", accent = all) { picked.clear(); if (!all) picked.addAll(shown.map { it.id }) }
+                    CircleBtn("close") { picked.clear() }
+                } else if (v == "bin") {
                     if (pool.isNotEmpty()) CircleBtn("trash") { confirmBin = true }
                 } else {
                     CircleBtn(if (grid) "bars" else "all") { prefs.notesGrid = !grid }
                     CircleBtn("plus", accent = true) { onOpen(freshNote()) }
                 }
             },
-            nav = {
+            nav = if (picked.isNotEmpty()) ({
+                val ids = picked.toList()
+                val allPinned = chosen.isNotEmpty() && chosen.all { it.pinned }
+                val done = { picked.clear() }
+                val items = if (v == "bin") listOf<Triple<String, String, () -> Unit>>(
+                    Triple("refresh", "Restore") { state.editNotes(ids) { it.copy(trashed = 0L) }; done() },
+                    Triple("trash", "Delete forever") { deleteAsk = true },
+                ) else listOf<Triple<String, String, () -> Unit>>(
+                    Triple("pin", if (allPinned) "Unpin" else "Pin") { state.editNotes(ids) { it.copy(pinned = !allPinned) }; done() },
+                    Triple("palette", "Colour") { colorAsk = true },
+                    Triple("down", if (v == "archive") "Unarchive" else "Archive") { state.editNotes(ids) { it.copy(archived = v != "archive", pinned = false) }; done() },
+                    Triple("share", "Share") {
+                        val text = chosen.joinToString("\n\n") { (if (it.title.isNotBlank()) it.title + "\n" else "") + Notes.plain(it) }
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                        try { ctx.startActivity(Intent.createChooser(send, "Share notes").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                        done()
+                    },
+                    Triple("trash", "Move to bin") {
+                        state.editNotes(ids) { it.copy(trashed = System.currentTimeMillis(), pinned = false) }
+                        Toast.makeText(ctx, "Moved to bin for ${Notes.BIN_DAYS} days", Toast.LENGTH_SHORT).show()
+                        done()
+                    },
+                )
+                ActionPill(items)
+            }) else ({
                 PillNav(
                     listOf("note" to "ALL", "star" to "PINNED", "tasks" to "LISTS", "down" to "ARCHIVE", "trash" to "BIN"),
                     navIds.indexOf(if (v.startsWith("label:")) "all" else v).coerceAtLeast(0),
                 ) { view = navIds[it] }
-            },
+            }),
             floating = true,
         ) {
             // The search box, the labels and the notes are one list, so they all scroll up behind the buttons.
@@ -178,18 +217,40 @@ private fun NoteList(state: HomeState, onOpen: (Note) -> Unit) {
                     item(key = "search", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { searchBox() }
                     if (showChips) item(key = "labels", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { labelRow() }
                     if (shown.isEmpty()) item(key = "none", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { emptyIcon() }
-                    staggeredItems(shown, key = { it.id }) { NoteCard(state, it, true) { open(it) } }
+                    staggeredItems(shown, key = { it.id }) { NoteCard(state, it, true, it.id in picked, { pick(it) }) { open(it) } }
                 }
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = topRoom, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item(key = "search") { searchBox() }
                     if (showChips) item(key = "labels") { labelRow() }
                     if (shown.isEmpty()) item(key = "none") { emptyIcon() }
-                    items(shown, key = { it.id }) { NoteCard(state, it, false) { open(it) } }
+                    items(shown, key = { it.id }) { NoteCard(state, it, false, it.id in picked, { pick(it) }) { open(it) } }
                 }
             }
         }
 
+        if (colorAsk) Sheet(onDismiss = { colorAsk = false }) {
+            BasicText("COLOUR", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                (listOf(-1) + pal.tiles.indices).forEach { c ->
+                    val on = chosen.isNotEmpty() && chosen.all { it.color == c }
+                    Box(
+                        Modifier.size(44.dp).clip(KomaCorner(14.dp)).background(if (c < 0) surfaceColor(0.16f) else pal.tiles[c])
+                            .then(if (on) Modifier.border(3.dp, pal.onGround, KomaCorner(14.dp)) else Modifier)
+                            .clickable { val ids = picked.toList(); state.editNotes(ids) { it.copy(color = c) }; colorAsk = false; picked.clear() },
+                        contentAlignment = Alignment.Center,
+                    ) { if (c < 0) BasicText("AUTO", style = monoStyle(pal.onGround.copy(alpha = 0.8f), 8, bold = true)) }
+                }
+            }
+        }
+        if (deleteAsk) Sheet(onDismiss = { deleteAsk = false }) {
+            BasicText("DELETE ${picked.size} NOTE${if (picked.size == 1) "" else "S"} FOR GOOD?", style = monoStyle(pal.onGround.copy(alpha = 0.7f), 11, bold = true))
+            BasicText("They are removed from the bin and cannot be brought back.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("CANCEL", surfaceColor(0.14f), pal.onGround, Modifier.weight(1f), height = 48) { deleteAsk = false }
+                Pill("DELETE", Color(0xFFE5484D), Color.White, Modifier.weight(1f), height = 48) { state.deleteNotes(picked.toList()); deleteAsk = false; picked.clear() }
+            }
+        }
         if (confirmBin) {
             val count = state.notes.count { it.trashed > 0L }
             Sheet(onDismiss = { confirmBin = false }, header = {
@@ -241,7 +302,7 @@ internal fun noteTone(tiles: List<Color>, n: Note): Color = tiles[(if (n.color >
 
 /** One note as a colourful rounded card: a small mono tag, a heavy title and a preview. */
 @Composable
-private fun NoteCard(state: HomeState, n: Note, grid: Boolean, onClick: () -> Unit) {
+private fun NoteCard(state: HomeState, n: Note, grid: Boolean, selected: Boolean, onLong: () -> Unit, onClick: () -> Unit) {
     val pal = state.palette
     val fill = noteTone(pal.tiles, n)
     val fg = pal.ink
@@ -256,8 +317,10 @@ private fun NoteCard(state: HomeState, n: Note, grid: Boolean, onClick: () -> Un
         else -> tagDate(n.updated)
     }
     val tagRight = if (n.pinned && n.trashed == 0L) tagDate(n.updated) else ""
+    Box {
     Column(
-        Modifier.fillMaxWidth().clip(KomaCorner(28.dp)).background(fill).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().clip(KomaCorner(28.dp)).background(fill).combinedClickable(onClick = onClick, onLongClick = onLong)
+            .then(if (selected) Modifier.border(3.dp, pal.onGround, KomaCorner(28.dp)) else Modifier).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -282,6 +345,8 @@ private fun NoteCard(state: HomeState, n: Note, grid: Boolean, onClick: () -> Un
                 modifier = Modifier.clip(KomaCorner(50)).background(fg.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 3.dp),
             )
         }
+    }
+    if (selected) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(26.dp).clip(KomaCorner(9.dp)).background(pal.onGround), contentAlignment = Alignment.Center) { Glyph("check", pal.ground, 16.dp, 3f) }
     }
 }
 

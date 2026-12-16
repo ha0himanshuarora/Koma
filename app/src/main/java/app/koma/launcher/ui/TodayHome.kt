@@ -433,14 +433,14 @@ private fun DockButton(state: HomeState, ctx: Context, slot: Int, tile: Tile, su
             .then(
                 // A component draws and handles its own tap in DockFace; either way, holding always opens the chooser.
                 if (own) Modifier else Modifier.combinedClickable(
-                    onClick = { if (tile.kind == Kind.APP && app == null) state.dockPick = slot else onTileClick(state, ctx, tile) },
+                    onClick = { if (tile.kind == Kind.APP && app == null && state.komaOf(tile.arg) == null) state.dockPick = slot else onTileClick(state, ctx, tile) },
                     onLongClick = { state.dockPick = slot },
                 )
             ),
         contentAlignment = Alignment.Center,
     ) {
         when {
-            tile.kind == Kind.APP -> if (app != null) InkIcon(state.icons, app, ink, 28.dp) else Glyph(tile.glyph.ifEmpty { "plus" }, ink, 22.dp, 2f)
+            tile.kind == Kind.APP -> if (app != null) InkIcon(state.icons, app, ink, 28.dp) else Glyph(state.komaOf(tile.arg)?.glyph ?: tile.glyph.ifEmpty { "plus" }, ink, 22.dp, 2f)
             tile.kind == Kind.ALL -> Glyph("all", ink, 24.dp, 2f)
             else -> DockFace(state, ctx, tile, lk.fill, lk.ink) { state.dockPick = slot }
         }
@@ -469,7 +469,7 @@ internal fun DockSheet(state: HomeState, slot: Int) {
         Group("APP") {
             ListRow(
                 "Choose an app",
-                if (cur.kind == Kind.APP) state.apps.firstOrNull { it.key == cur.arg }?.label ?: "None yet" else "Replaces the current component",
+                if (cur.kind == Kind.APP) state.appLabel(cur.arg) ?: "None yet" else "Replaces the current component",
                 "all", t[0],
                 onClick = {
                     close()

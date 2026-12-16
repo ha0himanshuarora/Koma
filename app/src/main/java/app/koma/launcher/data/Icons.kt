@@ -528,8 +528,8 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
                 c.drawCircle(f * 0.72f, f * 0.82f, f * 0.02f, star)
             }
             "chroma" -> {
-                // Like outline, with no backing: just the coloured line.
-                val col = tone(dom, 0.85f, 1f)
+                // Like outline, with no backing: just the line, in the theme colour it is given rather than the app's own.
+                val col = spec.bg or 0xFF000000.toInt()
                 if (mask == null) {
                     val st = Paint(Paint.ANTI_ALIAS_FLAG)
                     st.style = Paint.Style.STROKE

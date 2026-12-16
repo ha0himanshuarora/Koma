@@ -631,7 +631,7 @@ private fun GesturesPage(state: HomeState) {
         Group("HOME SCREEN", hint = if (needs) "System actions need Koma switched on in Accessibility settings." else null) {
             Gestures.homeNames.forEach { (key, title) ->
                 val cur = gest[key] ?: ""
-                val appLabel = if (cur.startsWith("app:")) state.apps.firstOrNull { it.key == cur.removePrefix("app:") }?.label ?: "App" else null
+                val appLabel = if (cur.startsWith("app:")) state.appLabel(cur.removePrefix("app:")) ?: "App" else null
                 val options = Gestures.available(gest, key) + listOfNotNull(appLabel?.let { cur to "APP: ${it.uppercase()}" }) + ("app" to "OPEN AN APP...")
                 Dropdown(options, cur, title, "NOTHING") { v ->
                     if (v == "app") {

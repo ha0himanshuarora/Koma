@@ -287,13 +287,15 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
         // the cutout padding below would otherwise leave showing the wallpaper through a see-through ground.
         val locked = state.focusActive != null
         val done = state.focusDone != null
-        val solidScreen = locked || done || when (state.screen) {
-            Screen.Settings, Screen.Notes, Screen.Tasks, Screen.Focus, Screen.Clock, Screen.Calc, Screen.Apps, Screen.Weather, Screen.ScreenTime -> true
+        // Bedtime mode is as dim as the Focus page, so it also takes the whole window, camera strip included.
+        val bedtime = app.koma.launcher.data.Sleep.bedtimeOn && state.screen == Screen.Clock
+        val solidScreen = locked || done || bedtime || when (state.screen) {
+            Screen.Settings, Screen.Notes, Screen.Tasks, Screen.Focus, Screen.Clock, Screen.Calc, Screen.Apps, Screen.Weather, Screen.ScreenTime, Screen.Phone -> true
             else -> false
         }
         Box(
-            Modifier.fillMaxSize().background(groundColor).then(if (solidScreen) Modifier.background(if (done) Color.Black else if (locked) focusGround(pal) else pal.ground) else Modifier)
-                .edgeScrub(state).then(if (locked || done) Modifier else Modifier.displayCutoutPadding()),
+            Modifier.fillMaxSize().background(groundColor).then(if (solidScreen) Modifier.background(if (done || bedtime) Color.Black else if (locked) focusGround(pal) else pal.ground) else Modifier)
+                .edgeScrub(state).then(if (locked || done || bedtime) Modifier else Modifier.displayCutoutPadding()),
         ) {
             if (locked) {
                 FocusOnScreen(state)
@@ -312,6 +314,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
                     Screen.Apps -> KomaApps(state)
                     Screen.Weather -> WeatherApp(state)
                     Screen.ScreenTime -> ScreenTimeApp(state)
+                    Screen.Phone -> PhoneApp(state)
                 }
                 val sheetTile = state.tiles.firstOrNull { it.id == state.sheetId }
                 if (sheetTile != null && state.screen == Screen.Home) TileSheet(state, sheetTile)
@@ -329,7 +332,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
             if (state.standaloneExit == null) TourOverlay(state)
         }
         // The dim of pop-ups and sheets also reaches the strip beside the camera, which the padding above leaves out.
-        if (!locked && !done) ScrimInsets()
+        if (!locked && !done && !bedtime) ScrimInsets()
     }
 }
 
@@ -1195,7 +1198,10 @@ internal fun TileBody(
             val id = tile.arg.toIntOrNull()
             if (id != null) WidgetTile(state, id, fill, ink)
         }
-        Kind.APP -> AppTile(app, tile.label, tile.glyph, state.icons, fill, ink)
+        Kind.APP -> {
+            val own = state.komaOf(tile.arg)
+            AppTile(app, tile.label.ifEmpty { own?.name.orEmpty() }, own?.glyph ?: tile.glyph, state.icons, fill, ink)
+        }
         Kind.ALL -> AllAppsTile(pal.ground, pal.onGround)
         Kind.STACK -> Unit
         Kind.SPACE -> Unit
@@ -1453,8 +1459,8 @@ internal fun onTileClick(state: HomeState, ctx: Context, tile: Tile) {
         Kind.WEATHER -> state.open(Screen.Weather)
         Kind.MUSIC -> openMusic(state, ctx, tile)
         Kind.KANJI -> Unit
-        Kind.FAVS -> if (!state.contactsGranted) state.request(Manifest.permission.READ_CONTACTS)
-        Kind.CALLS -> if (!state.callsGranted) state.request(Manifest.permission.READ_CALL_LOG)
+        Kind.FAVS -> if (!state.contactsGranted) state.request(Manifest.permission.READ_CONTACTS) else PhoneLaunch.open(ctx, "contacts")
+        Kind.CALLS -> if (!state.callsGranted) state.request(Manifest.permission.READ_CALL_LOG) else PhoneLaunch.open(ctx, "recents")
         Kind.SCREENTIME -> state.open(Screen.ScreenTime)
         Kind.CLOCK -> state.openClock(0)
         Kind.BLUETOOTH -> if (!state.btGranted) state.request(Manifest.permission.BLUETOOTH_CONNECT) else tryStart(ctx, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))

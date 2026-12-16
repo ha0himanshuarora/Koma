@@ -4,7 +4,6 @@ import app.koma.launcher.data.AppLimits
 import app.koma.launcher.data.ClockModel
 import app.koma.launcher.data.RoutineAlerts
 import app.koma.launcher.data.TimeFmt
-import app.koma.launcher.data.MusicArg
 import app.koma.launcher.data.ClockArg
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetProviderInfo
@@ -49,7 +48,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.asImageBitmap
 import java.util.UUID
 
-enum class Screen { Home, Drawer, Search, Settings, Notes, Tasks, Focus, Clock, Calc, Apps, Weather, ScreenTime }
+enum class Screen { Home, Drawer, Search, Settings, Notes, Tasks, Focus, Clock, Calc, Apps, Weather, ScreenTime, Phone }
 
 /** What the drawer is picking an app for. [kind] is "assign" (change a tile's app), "add" (new app tile) or "group". */
 class Pick(val kind: String, val tileId: String?)
@@ -188,6 +187,8 @@ class HomeState(private val context: Context) {
      * instead of showing the home screen in it.
      */
     var standaloneExit: (() -> Unit)? = null
+    /** Set when something outside the Phone app asks it to show a tab or a number; the app takes it and clears it. */
+    var phoneRequest by androidx.compose.runtime.mutableStateOf<PhoneRequest?>(null)
 
     /**
      * Notes, reminders and alarms live in files that every window of Koma shares, but each window keeps its own copy in
@@ -353,6 +354,12 @@ class HomeState(private val context: Context) {
     val calendarGranted: Boolean get() = permissionTick >= 0 && CalendarRepo.granted(context)
     val locationGranted: Boolean get() = permissionTick >= 0 && WeatherRepo.granted(context)
     val contactsGranted: Boolean get() = permissionTick >= 0 && Device.contactsGranted(context)
+
+    /** Koma may read text messages. */
+    val smsGranted: Boolean get() = permissionTick >= 0 && app.koma.launcher.data.SmsRole.canRead(context)
+
+    /** Bumped when the messaging-app role may have changed, so screens that show it check again. */
+    var smsRoleTick by mutableIntStateOf(0)
     val callsGranted: Boolean get() = permissionTick >= 0 && Device.callsGranted(context)
     val usageGranted: Boolean get() = permissionTick >= 0 && Device.usageGranted(context)
     val btGranted: Boolean get() = permissionTick >= 0 && app.koma.launcher.data.Bluetooth.granted(context)
@@ -595,8 +602,15 @@ class HomeState(private val context: Context) {
     /** Set when an app was opened from a screen other than Home: Koma goes back to Home once the app covers it. */
     var homeAfterLaunch = false
 
+    /** The Koma app that [key] ("koma:<id>") names, or null for an installed app's key. */
+    internal fun komaOf(key: String): KomaApp? = if (key.startsWith(KOMA_KEY)) komaApps(this).firstOrNull { it.id == key.removePrefix(KOMA_KEY) } else null
+
+    /** The name of the app [key] stands for, whether installed or one of Koma's own. */
+    fun appLabel(key: String): String? = komaOf(key)?.name ?: apps.firstOrNull { it.key == key }?.label
+
     /** Opens an app. False when Focus Lock blocked it. */
     fun launch(key: String): Boolean {
+        komaOf(key)?.let { if (!launchKomaApp(context, it)) it.open(); return true }
         val pkg = key.substringBefore('/')
         if (!FocusEngine.allows(pkg)) {
             Toast.makeText(context, "Blocked by Focus Lock", Toast.LENGTH_SHORT).show()
@@ -665,6 +679,7 @@ class HomeState(private val context: Context) {
             Screen.Settings -> "settings"
             Screen.Weather -> "weather"
             Screen.ScreenTime -> "screentime"
+            Screen.Phone -> "phone"
             Screen.Clock, Screen.Focus -> "clock"
             else -> return false
         }
@@ -1108,6 +1123,19 @@ class HomeState(private val context: Context) {
 
     private fun changeNote(id: String, f: (Note) -> Note) {
         notes = sortedNotes(notes.map { if (it.id == id) f(it) else it })
+        library.saveNotes(notes)
+    }
+
+    /** Changes several notes at once, from the Notes selection bar. */
+    fun editNotes(ids: Collection<String>, f: (Note) -> Note) {
+        val set = ids.toSet()
+        notes = sortedNotes(notes.map { if (it.id in set) f(it) else it })
+        library.saveNotes(notes)
+    }
+
+    fun deleteNotes(ids: Collection<String>) {
+        val set = ids.toSet()
+        notes = notes.filterNot { it.id in set }
         library.saveNotes(notes)
     }
 

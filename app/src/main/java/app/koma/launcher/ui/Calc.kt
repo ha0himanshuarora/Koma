@@ -1042,9 +1042,7 @@ private fun UnitPicker(m: CalcModel, from: Boolean, onClose: () -> Unit) {
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { onClose() }, contentAlignment = Alignment.Center) {
-                Glyph("back", pal.onGround, 22.dp, 2.4f)
-            }
+            CircleBtn("back") { onClose() }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 BasicText(if (from) "Convert from" else "Convert to", style = dispStyle(pal.onGround, 26), maxLines = 1)
                 BasicText(if (m.cat == 0) "${entries.size} CURRENCIES" else Converter.sets[m.cat - 1].name.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))

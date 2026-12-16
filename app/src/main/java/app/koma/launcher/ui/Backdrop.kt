@@ -87,7 +87,7 @@ private fun loadWallpaper(ctx: Context): Bitmap? = try {
 }
 
 /** A gaussian-like blur (three box passes) of [src]; [amount] 0 to 100 sets how far it spreads. */
-private fun blurred(src: Bitmap, amount: Int): Bitmap {
+internal fun blurred(src: Bitmap, amount: Int): Bitmap {
     val w = src.width
     val h = src.height
     val px = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }

@@ -31,6 +31,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.koma.launcher.KomaAppActivity
 
+/** How one of Koma's own apps is kept as an app key in a tile, a dock slot or a gesture: "koma:<id>". */
+internal const val KOMA_KEY = "koma:"
+
 /**
  * One of Koma's own apps. Every app listed in [komaApps] is shown in the Koma apps page, and each one with
  * [searchable] set also turns up in launcher search, matched by its name or any of its [keywords]. A new Koma app
@@ -51,8 +54,8 @@ internal class KomaApp(
  * Opening it again brings that window back instead of making another.
  */
 /** The app's own alias (own name and icon in recents), or the plain activity if it has none yet. */
-private fun komaAppComponent(ctx: Context, target: KomaApp): ComponentName {
-    val alias = ComponentName(ctx, "app.koma.launcher.Koma${target.id.replaceFirstChar { it.uppercase() }}Alias")
+private fun komaAppComponent(ctx: Context, id: String): ComponentName {
+    val alias = ComponentName(ctx, "app.koma.launcher.Koma${id.replaceFirstChar { it.uppercase() }}Alias")
     return try {
         ctx.packageManager.getActivityInfo(alias, 0)
         alias
@@ -61,16 +64,17 @@ private fun komaAppComponent(ctx: Context, target: KomaApp): ComponentName {
     }
 }
 
+/** The intent that opens the Koma app named [id] in its own window. */
+internal fun komaAppIntent(ctx: Context, id: String): Intent =
+    Intent().setComponent(komaAppComponent(ctx, id))
+        .putExtra(KomaAppActivity.EXTRA_APP, id)
+        // The address tells the system which window this is, so each app gets one of its own.
+        .setData(Uri.parse("koma://app/$id"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+
 internal fun launchKomaApp(ctx: Context, target: KomaApp, extras: (Intent) -> Unit = {}): Boolean {
     return try {
-        ctx.startActivity(
-            Intent().setComponent(komaAppComponent(ctx, target))
-                .putExtra(KomaAppActivity.EXTRA_APP, target.id)
-                // The address tells the system which window this is, so each app gets one of its own.
-                .setData(Uri.parse("koma://app/${target.id}"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
-                .also(extras),
-        )
+        ctx.startActivity(komaAppIntent(ctx, target.id).also(extras))
         true
     } catch (e: Exception) {
         false
@@ -87,6 +91,7 @@ internal fun komaApps(state: HomeState): List<KomaApp> {
         KomaApp("settings", "Koma settings", "Looks, layout, gestures", "settings", listOf("settings", "preferences", "theme", "colour", "layout", "gestures", "icons", "fonts", "about", "koma")) { state.open(Screen.Settings) },
         KomaApp("weather", "Weather", "Forecast, hourly, 7 days", "sun", listOf("weather", "forecast", "temperature", "rain", "wind", "humidity", "uv", "sunrise", "sunset")) { state.open(Screen.Weather) },
         KomaApp("screentime", "Screen time", "Today, week, limits", "hourglass", listOf("screen time", "usage", "digital wellbeing", "app limits", "limits", "pickups")) { state.open(Screen.ScreenTime) },
+        KomaApp("phone", "Phone", "Calls, contacts, keypad", "phone", listOf("phone", "call", "dialer", "keypad", "contacts", "recents", "favourites", "voicemail", "block", "video call")) { state.open(Screen.Phone) },
         KomaApp("calc", "Calculator", "Convert anything", "calc", listOf("calc", "convert", "units", "currency")) { state.open(Screen.Calc) },
     )
 }

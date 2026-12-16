@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.animateColorAsState
@@ -49,6 +50,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
@@ -308,6 +310,8 @@ fun Field(
     style: TextStyle? = null,
     onDone: (() -> Unit)? = null,
     keepKeyboard: Boolean = false,
+    keyboard: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+    words: Boolean = false,
 ) {
     val pal = LocalPalette.current
     val st = style ?: bodyStyle(pal.onGround, 16)
@@ -319,6 +323,8 @@ fun Field(
         textStyle = st,
         cursorBrush = SolidColor(pal.tiles[0]),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = keyboard,
+            capitalization = if (words) androidx.compose.ui.text.input.KeyboardCapitalization.Words else androidx.compose.ui.text.input.KeyboardCapitalization.None,
             imeAction = when {
                 onDone == null -> androidx.compose.ui.text.input.ImeAction.Default
                 keepKeyboard -> androidx.compose.ui.text.input.ImeAction.Next
@@ -574,49 +580,161 @@ fun CircleBtn(glyph: String, accent: Boolean = false, onClick: () -> Unit) {
     ) { Glyph(glyph, if (accent) pal.ink else pal.onGround, 22.dp, if (accent) 2.6f else 2.2f) }
 }
 
-/** The pill of tabs along the bottom, as in Clock: icons only, with the chosen one opened out to show its name. Sideways it becomes a rail down the left edge. */
+/** The pill of tabs along the bottom, as in Clock: icons only, with the chosen one opened out to show its name. The highlight slides from tab to tab. Sideways it becomes a rail down the left edge. */
 @Composable
 fun PillNav(items: List<Pair<String, String>>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val pal = LocalPalette.current
     val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val n = items.size
+    val pos by androidx.compose.animation.core.animateFloatAsState(selected.toFloat(), androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "pillnav")
+    /** How much tab [i] is "the chosen one" right now, from 0 to 1, following the sliding highlight. */
+    fun near(i: Int) = (1f - kotlin.math.abs(pos - i)).coerceIn(0f, 1f)
+    val dim = pal.onGround.copy(alpha = 0.55f)
+    // Outline styles draw plain lines, Outline Chroma draws them in the theme colours, and every other style uses Koma's own: a small tile behind each icon.
+    val style = LocalIconCfg.current.style
+    val mode = when (style) { "outline", "sticker", "dots", "watercolor" -> 0; "chroma" -> 1; else -> 2 }
+    val navIcon: @Composable (String, Int, Float) -> Unit = { glyph, i, c ->
+        when (mode) {
+            0 -> Glyph(glyph, androidx.compose.ui.graphics.lerp(dim, pal.ink, c), 22.dp, 1.8f)
+            1 -> Glyph(glyph, androidx.compose.ui.graphics.lerp(pal.tiles[i % pal.tiles.size], pal.ink, c), 22.dp, 2f)
+            else -> Box(Modifier.size(36.dp).clip(KomaCorner(12.dp)).background(pal.tiles[i % pal.tiles.size].copy(alpha = 1f - c)), contentAlignment = Alignment.Center) {
+                Glyph(glyph, pal.ink, 20.dp, 2.2f)
+            }
+        }
+    }
     if (land) {
-        Column(
+        Box(
             modifier.padding(vertical = 8.dp).width(64.dp).fillMaxHeight().clip(KomaCorner(32.dp)).background(surfaceColor(0.1f)).padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+            contentAlignment = Alignment.Center,
         ) {
-            items.forEachIndexed { i, (glyph, _) ->
-                val on = i == selected
-                Box(
-                    Modifier.size(48.dp).clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent).clickable { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) { Glyph(glyph, if (on) pal.ink else pal.onGround.copy(alpha = 0.55f), 22.dp, 1.8f) }
+            Box {
+                Box(Modifier.offset(y = 52.dp * pos).size(48.dp).clip(KomaPill).background(pal.tiles[0]))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    items.forEachIndexed { i, (glyph, name) ->
+                        PillTip(name, Modifier.size(48.dp), rail = true, onClick = { onSelect(i) }) {
+                            navIcon(glyph, i, near(i))
+                        }
+                    }
+                }
             }
         }
         return
     }
     val hide = navHideFraction()
-    Row(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier.graphicsLayer {
             translationY = hide * (size.height + 24.dp.toPx())
             alpha = 1f - hide
         }.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items.forEachIndexed { i, (glyph, name) ->
-            val on = i == selected
-            Row(
-                Modifier.weight(if (on) 2.3f else 1f).height(52.dp).clip(KomaPill)
-                    .background(if (on) pal.tiles[0] else Color.Transparent).clickable(enabled = hide < 0.5f) { onSelect(i) },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Glyph(glyph, if (on) pal.ink else pal.onGround.copy(alpha = 0.55f), 22.dp, 1.8f)
-                if (on) {
-                    Spacer(Modifier.width(7.dp))
-                    BasicText(name, style = monoStyle(pal.ink, 9, bold = true), maxLines = 1)
+        val gap = 4.dp
+        val unit = (maxWidth - gap * (n - 1)) / (n - 1 + 2.3f)
+        fun w(i: Int) = 1f + 1.3f * near(i)
+        fun x(i: Int): androidx.compose.ui.unit.Dp { var s = 0.dp; for (j in 0 until i) s += unit * w(j) + gap; return s }
+        val i0 = kotlin.math.floor(pos).toInt().coerceIn(0, n - 1)
+        val i1 = (i0 + 1).coerceAtMost(n - 1)
+        val f = (pos - i0).coerceIn(0f, 1f)
+        Box(
+            Modifier.offset(x = androidx.compose.ui.unit.lerp(x(i0), x(i1), f)).width(unit * (w(i0) + (w(i1) - w(i0)) * f)).height(52.dp)
+                .clip(KomaPill).background(pal.tiles[0]),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            items.forEachIndexed { i, (glyph, name) ->
+                val c = near(i)
+                PillTip(name, Modifier.width(unit * w(i)).height(52.dp), onClick = { if (hide < 0.5f) onSelect(i) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        navIcon(glyph, i, c)
+                        if (c > 0.3f) {
+                            Spacer(Modifier.width(7.dp))
+                            BasicText(name, style = monoStyle(pal.ink, 9, bold = true), maxLines = 1, modifier = Modifier.graphicsLayer { alpha = c })
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** Two or three named choices in one pill, the chosen one filled; for switching between halves of a page. */
+@Composable
+fun SegmentSwitch(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val pal = LocalPalette.current
+    Row(modifier.fillMaxWidth().clip(KomaPill).background(surfaceColor(0.1f)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEachIndexed { i, name ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(KomaPill).background(if (on) pal.tiles[0] else Color.Transparent).clickable { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) { BasicText(name, style = monoStyle(if (on) pal.ink else pal.onGround.copy(alpha = 0.6f), 10, bold = true), maxLines = 1) }
+        }
+    }
+}
+
+/** A tab or action inside a pill: a long press shows its [label] in a tiny tooltip (above it, or beside it for a [rail]). */
+@Composable
+internal fun PillTip(label: String, modifier: Modifier = Modifier, rail: Boolean = false, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    val pal = LocalPalette.current
+    var tip by remember { mutableStateOf(false) }
+    val click by androidx.compose.runtime.rememberUpdatedState(onClick)
+    Box(
+        modifier.clip(KomaPill).pointerInput(Unit) {
+            detectTapGestures(
+                onPress = { tryAwaitRelease(); tip = false },
+                onLongPress = { tip = true },
+                onTap = { click() },
+            )
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+        if (tip) {
+            val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
+            androidx.compose.ui.window.Popup(object : androidx.compose.ui.window.PopupPositionProvider {
+                override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
+                    val x = if (rail) anchorBounds.right + gap else (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
+                    val y = if (rail) anchorBounds.center.y - popupContentSize.height / 2 else anchorBounds.top - popupContentSize.height - gap
+                    return androidx.compose.ui.unit.IntOffset(x, y)
+                }
+            }) {
+                Box(Modifier.clip(KomaCorner(10.dp)).background(pal.onGround).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    BasicText(label, style = monoStyle(pal.ground, 10, bold = true), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** A row of actions in the same pill as [PillNav], for the bottom of a screen while things are selected, drawn in the icon style chosen in settings (tiles, outlines, theme-coloured outlines). Items are (glyph, name, onClick). */
+@Composable
+fun ActionPill(items: List<Triple<String, String, () -> Unit>>, modifier: Modifier = Modifier) {
+    val pal = LocalPalette.current
+    Row(
+        modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items.forEachIndexed { i, (glyph, name, onClick) ->
+            PillTip(name, Modifier.weight(1f).height(52.dp), onClick = onClick) {
+                GlyphIcon(glyph, 42.dp, pal.tiles[i % pal.tiles.size], pal.ink, pal.onGround)
+            }
+        }
+    }
+}
+
+/** The bottom pill of one [AppPage]: how much room it takes while it is showing, so a [Sheet] can float above it instead of covering it. */
+internal class PillHold { var height by mutableStateOf(0.dp) }
+
+/** The pages on screen that have a bottom pill, oldest first; the last one is the page a sheet belongs to. */
+internal object Pills {
+    val stack = androidx.compose.runtime.mutableStateListOf<PillHold>()
+    val top: androidx.compose.ui.unit.Dp get() = stack.lastOrNull()?.height ?: 0.dp
+}
+
+/** For a screen that draws its own bottom pill instead of using [AppPage]: tells sheets how much room the pill takes ([height], 0 while it is away). */
+@Composable
+fun ReportPill(height: androidx.compose.ui.unit.Dp) {
+    val hold = remember { PillHold() }
+    androidx.compose.runtime.DisposableEffect(Unit) { Pills.stack.add(hold); onDispose { Pills.stack.remove(hold) } }
+    androidx.compose.runtime.SideEffect { hold.height = height }
 }
 
 /** A screen laid out like Clock: round back button, a title with a small caption, buttons on the right, and an optional nav (a bottom pill, or a rail on the left when sideways). */
@@ -639,6 +757,9 @@ fun AppPage(
     val bottomBar = !land && nav != null
     // The room under the content follows the pill: it shrinks as the pill tucks away and grows back with it.
     val footerNow = footer * (1f - navHideFraction(hc))
+    val hold = remember { PillHold() }
+    androidx.compose.runtime.DisposableEffect(Unit) { Pills.stack.add(hold); onDispose { Pills.stack.remove(hold) } }
+    androidx.compose.runtime.SideEffect { hold.height = if (bottomBar) footerNow else 0.dp }
     androidx.compose.runtime.CompositionLocalProvider(LocalNavCollapse provides hc) {
     Row(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 12.dp).nestedScroll(hc.connection)) {
         if (land && nav != null) {
@@ -701,29 +822,33 @@ fun BigPage(
 }
 
 /**
- * A bottom sheet over a dimmed screen. Tapping outside closes it.
+ * A bottom sheet. On a screen with a bottom pill it floats above the pill as a card and only lightly dims the page; elsewhere it sits on the bottom edge over a dimmed screen. Tapping outside closes it.
  * [header] stays fixed at the top and [footer] fixed at the bottom while the content between them scrolls.
  */
 @Composable
 fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? = null, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPalette.current
     val none = remember { MutableInteractionSource() }
-    val shape = KomaCorner(topStart = 26.dp, topEnd = 26.dp)
-    ScrimTrack(0.5f)
+    // With a bottom pill on screen the sheet floats just above it, as a card, and barely dims the page; without one it sits on the bottom edge.
+    val pill = Pills.top
+    val floating = pill > 0.dp
+    val shape = if (floating) KomaCorner(26.dp) else KomaCorner(topStart = 26.dp, topEnd = 26.dp)
+    val dim = if (floating) 0.18f else 0.5f
+    ScrimTrack(dim)
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(interactionSource = none, indication = null, onClick = onDismiss),
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)).clickable(interactionSource = none, indication = null, onClick = onDismiss),
     ) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .then(if (floating) Modifier.padding(horizontal = 12.dp).padding(bottom = pill + 6.dp).imePadding().navigationBarsPadding() else Modifier)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(surfaceColor(0.1f))
                 .border(1.dp, pal.onGround.copy(alpha = 0.12f), shape)
                 .clickable(interactionSource = none, indication = null, onClick = {})
                 .heightIn(max = 640.dp)
-                .imePadding()
-                .navigationBarsPadding(),
+                .then(if (floating) Modifier else Modifier.imePadding().navigationBarsPadding()),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(width = 36.dp, height = 4.dp).clip(KomaPill).background(pal.onGround.copy(alpha = 0.25f)))
             if (header != null) {

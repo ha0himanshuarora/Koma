@@ -155,6 +155,12 @@ private fun Squares(count: Int, modifier: Modifier = Modifier, lit: (Int) -> Boo
     }
 }
 
+/** A small label chip on a world clock card. */
+@Composable
+private fun ZoneTag(text: String, bg: Color, fg: Color) {
+    BasicText(text, style = monoStyle(fg, 9, bold = true), maxLines = 1, modifier = Modifier.clip(KomaCorner(8.dp)).background(bg).padding(horizontal = 7.dp, vertical = 3.dp))
+}
+
 @Composable
 private fun TapCard(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val pal = LocalPalette.current
@@ -202,6 +208,7 @@ fun ClockApp(state: HomeState) {
         var headerInset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(68.dp) }
         var footerInset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(84.dp) }
         androidx.compose.runtime.LaunchedEffect(state.clockTab, groupOpen) { headerHc.reset() }
+        ReportPill(if (chrome && !land) footerInset * (1f - navHide) else 0.dp)
         Column(Modifier.weight(1f).fillMaxHeight().nestedScroll(headerHc.connection)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalHeaderInset provides (if (chrome) headerInset else 0.dp), LocalFooterInset provides (if (chrome && !land) footerInset * (1f - navHide) else 0.dp)) {
@@ -238,9 +245,7 @@ fun ClockApp(state: HomeState) {
                     }
                 }
                 Row(Modifier.align(Alignment.TopStart).onSizeChanged { headerInset = with(headerDensity) { it.height.toDp() } }.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable { if (state.clockTab == 0 && groupOpen != null) groupOpen = null else state.exitApp() }, contentAlignment = Alignment.Center) {
-                        Glyph("back", pal.onGround, 22.dp, 2.4f)
-                    }
+                    CircleBtn("back") { if (state.clockTab == 0 && groupOpen != null) groupOpen = null else state.exitApp() }
                     Column(Modifier.weight(1f).collapsible(headerHc).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         BasicText(if (state.clockTab == 0 && openName != null) openName else "Clock", style = dispStyle(pal.onGround, 30).tight(32), maxLines = 1)
                         Label(sub)
@@ -708,9 +713,7 @@ private fun clockText(z: ZonedDateTime, is24: Boolean): String = ClockMath.text(
 private fun SubHeader(state: HomeState, title: String, sub: String, onBack: () -> Unit) {
     val pal = state.palette
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(KomaPill).background(surfaceColor(0.1f)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            Glyph("back", pal.onGround, 22.dp, 2.4f)
-        }
+        CircleBtn("back", onClick = onBack)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             BasicText(title, style = dispStyle(pal.onGround, 30))
             Label(sub)
@@ -756,7 +759,8 @@ private fun WorldPage(state: HomeState, onAdd: () -> Unit, onConvert: () -> Unit
                 Glyph("globe", pal.onGround.copy(alpha = 0.7f), 24.dp, 2.2f)
             }
         }
-        val rows = listOf(local.id) + clock.zones.filter { it != local.id }
+        // Your own place first, then the others from the earliest clock to the latest.
+        val rows = listOf(local.id) + clock.zones.filter { it != local.id }.sortedBy { ZonedDateTime.now(ZoneId.of(it)).offset.totalSeconds }
         items(rows, key = { it }) { id ->
             val z = ZonedDateTime.now(ZoneId.of(id))
             val isLocal = id == local.id
@@ -764,8 +768,8 @@ private fun WorldPage(state: HomeState, onAdd: () -> Unit, onConvert: () -> Unit
             val dh = Math.abs(diff) / 3600
             val dm = (Math.abs(diff) % 3600) / 60
             val rel = when {
-                isLocal -> "YOUR TIME ZONE"
-                diff == 0 -> "SAME TIME AS YOU"
+                isLocal -> "YOU ARE HERE"
+                diff == 0 -> "SAME AS YOU"
                 else -> buildString {
                     if (dh > 0) append("${dh}H ")
                     if (dm > 0) append("${dm}M ")
@@ -776,24 +780,36 @@ private fun WorldPage(state: HomeState, onAdd: () -> Unit, onConvert: () -> Unit
                 isLocal -> ""
                 z.toLocalDate().isAfter(now.toLocalDate()) -> "TOMORROW"
                 z.toLocalDate().isBefore(now.toLocalDate()) -> "YESTERDAY"
-                else -> ""
+                else -> "TODAY"
             }
+            val daytime = z.hour in 6..17
             val (t, s) = ClockMath.parts(z.hour, z.minute, is24)
-            Column(Modifier.fillMaxWidth().clip(Mid).background(cardBg()).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(Mid).background(cardBg()).padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        BasicText(ClockMath.cityName(id), style = bodyStyle(pal.onGround, 19, medium = true), maxLines = 1)
-                        Label(listOf(rel, dayTag, if (isDst(z)) "DST" else "").filter { it.isNotEmpty() }.joinToString("  /  "))
+                    Box(
+                        Modifier.size(46.dp).clip(KomaCorner(16.dp)).background(if (daytime) pal.tiles[0] else deepBg()),
+                        contentAlignment = Alignment.Center,
+                    ) { Glyph(if (daytime) "sun" else "moon", if (daytime) pal.ink else pal.onGround, 24.dp, 2f) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BasicText(ClockMath.cityName(id), style = bodyStyle(pal.onGround, 19, medium = true), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ZoneTag(rel, deepBg(), pal.onGround.copy(alpha = 0.8f))
+                            if (dayTag.isNotEmpty() && dayTag != "TODAY") ZoneTag(dayTag, pal.tiles[0], pal.ink)
+                            if (isDst(z)) ZoneTag("DST", deepBg(), pal.onGround.copy(alpha = 0.8f))
+                        }
                     }
-                    BlockText(t, pal.onGround, Modifier.width(blockWidth(t, 5.2f)).height(26.dp))
-                    if (s.isNotEmpty()) BasicText(s, style = monoStyle(pal.onGround, 11, bold = true), modifier = Modifier.padding(start = 6.dp))
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BlockText(t, pal.onGround, Modifier.width(blockWidth(t, 6f)).height(30.dp))
+                        Label(if (s.isNotEmpty()) s else z.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())).uppercase())
+                    }
                     if (!isLocal) {
-                        Box(Modifier.padding(start = 4.dp).size(36.dp).clip(KomaPill).clickable { clock.removeZone(id) }, contentAlignment = Alignment.Center) {
-                            Glyph("close", pal.onGround.copy(alpha = 0.5f), 16.dp, 2.2f)
+                        Box(Modifier.padding(start = 6.dp).size(36.dp).clip(KomaCorner(12.dp)).background(deepBg()).clickable { clock.removeZone(id) }, contentAlignment = Alignment.Center) {
+                            Glyph("close", pal.onGround.copy(alpha = 0.6f), 16.dp, 2.2f)
                         }
                     }
                 }
-                Squares(24, Modifier.padding(end = 8.dp)) { it <= z.hour }
+                Squares(24, Modifier.padding(end = 2.dp)) { it <= z.hour }
             }
         }
         item(key = "add") {
