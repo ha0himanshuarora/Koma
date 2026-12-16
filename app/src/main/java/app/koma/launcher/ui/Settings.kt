@@ -632,8 +632,8 @@ private fun GesturesPage(state: HomeState) {
             Gestures.homeNames.forEach { (key, title) ->
                 val cur = gest[key] ?: ""
                 val appLabel = if (cur.startsWith("app:")) state.apps.firstOrNull { it.key == cur.removePrefix("app:") }?.label ?: "App" else null
-                val options = Gestures.actions + listOfNotNull(appLabel?.let { cur to "APP: ${it.uppercase()}" }) + ("app" to "OPEN AN APP...")
-                Dropdown(options, cur, title, if (key == "up" && state.prefs.homeSearch) "SEARCH" else "NOTHING") { v ->
+                val options = Gestures.available(gest, key) + listOfNotNull(appLabel?.let { cur to "APP: ${it.uppercase()}" }) + ("app" to "OPEN AN APP...")
+                Dropdown(options, cur, title, "NOTHING") { v ->
                     if (v == "app") {
                         state.openDrawer(pickFor = Pick("hgesture-$key", null))
                     } else state.setHomeGesture(key, v)
@@ -1032,7 +1032,14 @@ private fun SearchPage(state: HomeState) {
         PageHero("SEARCH ENGINE", Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: "Web", "Apps and people first, then the web.", state.palette.tiles[4 % state.palette.tiles.size])
         SearchPreview(Engines.all.firstOrNull { it.first == prefs.engine }?.second?.first ?: "the web")
         Group("OPENING SEARCH") {
-            SwitchRow("Swipe up opens search", "From the bottom edge of the home screen", prefs.homeSearch) { prefs.homeSearch = it }
+            // The gesture that really opens search, read from the gestures themselves.
+            val using = state.homeGestures().filterValues { it == "search" }.keys
+            val names = Gestures.homeNames.filter { it.first in using }.joinToString(" and ") { it.second }
+            ListRow(
+                if (names.isEmpty()) "No gesture opens search" else names,
+                if (names.isEmpty()) "Choose one in Gestures" else "Change it in Gestures",
+                onClick = { state.settingsPage = "gestures" },
+            )
         }
         Group("WEB ENGINE") {
             Engines.all.forEach { (id, v) ->
@@ -1164,7 +1171,7 @@ private fun SystemPage(state: HomeState) {
             ListRow("Call log", "", "phone", t[2 % t.size], onClick = { state.request(Manifest.permission.READ_CALL_LOG) }, trailing = { Status(state.callsGranted, "ALLOWED", "ALLOW") })
         }
         Group("RESET") {
-            ListRow("Reset home layout", "Notes and tasks stay", "trash", t[3 % t.size], onClick = { scope.launch { state.resetLayout() } })
+            ListRow("Reset home layout", "Notes and reminders stay", "trash", t[3 % t.size], onClick = { scope.launch { state.resetLayout() } })
         }
         BasicText("Everything stays on your phone.", style = monoStyle(pal.onGround.copy(alpha = 0.5f), 10))
     }

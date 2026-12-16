@@ -231,7 +231,7 @@ private fun PermRow(p: Perm) {
 }
 
 private val policy = listOf(
-    "ON YOUR DEVICE" to "Your layout, settings, notes, tasks, Focus history and imported fonts live in the app's private storage. Nothing is uploaded, and backups are turned off.",
+    "ON YOUR DEVICE" to "Your layout, settings, notes, reminders, Focus history and imported fonts live in the app's private storage. Nothing is uploaded, and backups are turned off.",
     "SENT OFF THE DEVICE" to "The Weather tile sends your approximate coordinates to a public weather service (Open-Meteo) to get a forecast, and the Calculator asks a public service for currency rates. " +
         "No identifier or account is attached. Web searches open in your own browser with the engine you chose, and that engine's policy applies from there.",
     "PERMISSIONS" to "Each permission is used only for the feature that asks for it, and you can refuse or revoke any of them. The Permissions page lists what each one is for.",

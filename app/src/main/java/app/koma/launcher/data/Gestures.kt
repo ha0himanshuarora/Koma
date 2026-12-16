@@ -32,6 +32,19 @@ object Gestures {
         emptyMap()
     }
 
+    /** The actions gesture [name] may take: every action no other gesture in [all] already uses, and what [name] has now. "Nothing" is always there. */
+    fun available(all: Map<String, String>, name: String): List<Pair<String, String>> {
+        val cur = all[name] ?: ""
+        return actions.filter { (a, _) -> a.isEmpty() || a == cur || all.none { (k, v) -> k != name && v == a } }
+    }
+
+    /** Gives [name] the [action] and takes it away from any other gesture that had it, so no two gestures do the same thing. */
+    fun assign(arg: String, name: String, action: String): String {
+        var raw = arg
+        if (action.isNotEmpty()) parse(arg).forEach { (k, v) -> if (k != name && v == action) raw = set(raw, k, "") }
+        return set(raw, name, action)
+    }
+
     fun set(arg: String, name: String, action: String): String {
         val m = parse(arg).toMutableMap()
         if (action.isEmpty()) m.remove(name) else m[name] = action

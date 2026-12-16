@@ -1263,7 +1263,7 @@ class HomeState(private val context: Context) {
         prefs.doubleTapLock = false
         var raw = ""
         cur.forEach { (k, v) -> if (k != key) raw = app.koma.launcher.data.Gestures.set(raw, k, v) }
-        prefs.homeGestures = app.koma.launcher.data.Gestures.set(raw, key, action)
+        prefs.homeGestures = app.koma.launcher.data.Gestures.assign(raw, key, action)
     }
 
     // ---- looks: saved setups of layout, theme, icons, fonts and wallpaper ----------------------------

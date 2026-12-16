@@ -90,16 +90,25 @@ private fun loadWallpaper(ctx: Context): Bitmap? = try {
 private fun blurred(src: Bitmap, amount: Int): Bitmap {
     val w = src.width
     val h = src.height
-    val r = (amount / 100f * 34f).toInt().coerceAtLeast(2)
-    var a = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
-    var b = IntArray(w * h)
+    val px = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    out.setPixels(blurPixels(px, w, h, amount), 0, w, 0, 0, w, h)
+    return out
+}
+
+/** How far the blur spreads, in pixels of the small backdrop picture, for an [amount] of 0 to 100. Never less than 2. */
+internal fun blurRadius(amount: Int): Int = (amount / 100f * 34f).toInt().coerceAtLeast(2)
+
+/** The blur on plain ARGB pixels: three horizontal and vertical box passes. Returns a new array and leaves [px] alone. */
+internal fun blurPixels(px: IntArray, w: Int, h: Int, amount: Int): IntArray {
+    val r = blurRadius(amount)
+    val a = px.copyOf()
+    val b = IntArray(w * h)
     repeat(3) {
         boxPass(a, b, w, h, r, true)
         boxPass(b, a, w, h, r, false)
     }
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    out.setPixels(a, 0, w, 0, 0, w, h)
-    return out
+    return a
 }
 
 private fun boxPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {

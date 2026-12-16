@@ -235,7 +235,7 @@ fun Drawer(state: HomeState) {
             }
             pick.kind.startsWith("gesture-") && pick.tileId != null -> {
                 val t = state.findTile(pick.tileId)
-                state.setArg(pick.tileId, Gestures.set(t?.arg ?: "", pick.kind.removePrefix("gesture-"), "app:" + app.key))
+                state.setArg(pick.tileId, Gestures.assign(t?.arg ?: "", pick.kind.removePrefix("gesture-"), "app:" + app.key))
                 state.pick = null
                 state.screen = Screen.Home
             }

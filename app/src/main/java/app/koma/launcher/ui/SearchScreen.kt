@@ -61,7 +61,7 @@ private class SearchApp(val label: String, val app: AppInfo?, val koma: KomaApp?
     /** The text to rank for [q]: the name, or the keyword that matched when the name does not. */
     fun matchText(q: String): String {
         if (koma == null || AppMatch.rank(label, q) >= 0) return label
-        return koma.keywords.firstOrNull { AppMatch.rank(it, q) >= 0 } ?: label
+        return koma.keywords.firstOrNull { AppMatch.rank(it, q) in 0..1 } ?: label
     }
 }
 

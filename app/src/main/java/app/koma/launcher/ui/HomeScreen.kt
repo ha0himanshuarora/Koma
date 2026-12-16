@@ -455,7 +455,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                                 val fireDown = fromTop && (downTravel > swipeThreshold || (downTravel > quickThreshold && vy > 1800f))
                                 val g = state.homeGestures()
                                 val free = !state.edit && state.sheetId == null && state.focusActive == null && dragId == null
-                                if (fire && free) (g["up"] ?: if (state.prefs.homeSearch) "search" else null)?.let { runGesture(state, it) }
+                                if (fire && free) g["up"]?.let { runGesture(state, it) }
                                 else if (fireDown && free) g["down"]?.let { runGesture(state, it) }
                                 break
                             }
@@ -482,7 +482,7 @@ private fun HomeGrid(state: HomeState, ctx: Context, scroll: ScrollState) {
                 .drawWithContent {
                     drawContent()
                     val p = (pull / swipeThreshold).coerceIn(0f, 1f)
-                    if (p > 0f && (state.prefs.homeSearch || state.homeGestures().containsKey("up")) && !state.edit) {
+                    if (p > 0f && state.homeGestures().containsKey("up") && !state.edit) {
                         val w = 36.dp.toPx() + 84.dp.toPx() * p
                         drawRoundRect(
                             color = pal.onGround.copy(alpha = 0.3f + 0.6f * p),

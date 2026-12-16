@@ -73,6 +73,10 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Android classes that tests touch without needing them (logging, for example) return empty values instead of throwing.
+        unitTests.isReturnDefaultValues = true
+    }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin", "kotlin-tooling-metadata.json")
     }
@@ -92,4 +96,8 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+
+    // Unit tests run on the plain JVM. Android's own JSON classes are stubs there, so the real ones are added.
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

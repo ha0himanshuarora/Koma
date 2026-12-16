@@ -360,12 +360,12 @@ private fun KindOptions(state: HomeState, tile: Tile) {
                 Gestures.names.forEach { (key, title) ->
                     val cur = gest[key] ?: ""
                     val appLabel = if (cur.startsWith("app:")) state.apps.firstOrNull { it.key == cur.removePrefix("app:") }?.label ?: "App" else null
-                    val options = Gestures.actions + listOfNotNull(appLabel?.let { cur to "APP: ${it.uppercase()}" }) + ("app" to "OPEN AN APP...")
+                    val options = Gestures.available(gest, key) + listOfNotNull(appLabel?.let { cur to "APP: ${it.uppercase()}" }) + ("app" to "OPEN AN APP...")
                     Dropdown(options, cur, title, "NOTHING") { v ->
                         if (v == "app") {
                             state.sheetId = null
                             state.openDrawer(pickFor = Pick("gesture-$key", tile.id))
-                        } else state.setArg(tile.id, Gestures.set(tile.arg, key, v))
+                        } else state.setArg(tile.id, Gestures.assign(tile.arg, key, v))
                     }
                 }
             }

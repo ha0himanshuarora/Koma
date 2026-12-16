@@ -180,6 +180,7 @@ fun ClockApp(state: HomeState) {
         }
     }
     var editing by remember { mutableStateOf<Alarm?>(null) }
+    var groupSheet by remember { mutableStateOf<String?>(null) }
     var pickZone by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var converter by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -207,7 +208,7 @@ fun ClockApp(state: HomeState) {
                     // The alarm and world lists run behind the buttons themselves; the other tabs start below them.
                     Box(Modifier.fillMaxSize().padding(top = if (chrome && state.clockTab in 2..3) headerInset else 0.dp, bottom = if (chrome && !land && state.clockTab in 2..3) footerInset * (1f - navHide) else 0.dp)) {
                         when (state.clockTab) {
-                            0 -> AlarmsPage(state, now, groupOpen, { groupOpen = it }) { editing = it }
+                            0 -> AlarmsPage(state, now, groupOpen, { groupOpen = it }, { groupSheet = it }) { editing = it }
                             1 -> WorldPage(state, { pickZone = { id -> clock.addZone(id) } }, { converter = true })
                             2 -> StopwatchPage(state)
                             3 -> TimerPage(state)
@@ -271,6 +272,10 @@ fun ClockApp(state: HomeState) {
         SleepOverlays(state)
         editing?.let { a ->
             AlarmEditor(state, a, isNew = clock.alarms.none { it.id == a.id }, onDone = { editing = null })
+        }
+        // Drawn here, over the tab bar, so the sheet is never hidden behind it.
+        groupSheet?.let { id ->
+            GroupSheet(state, id, onClose = { groupSheet = null }, onDeleted = { groupSheet = null; groupOpen = null })
         }
         if (converter) {
             Box(Modifier.fillMaxSize().background(pal.ground).pointerInput(Unit) { detectTapGestures { } }) {
@@ -340,12 +345,11 @@ private fun daysText(days: Int): String = ClockMath.daysText(days, dayNames)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setOpen: (String?) -> Unit, onEdit: (Alarm) -> Unit) {
+private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setOpen: (String?) -> Unit, onGroup: (String) -> Unit, onEdit: (Alarm) -> Unit) {
     val pal = state.palette
     val clock = state.clock
     val ctx = LocalContext.current
     val is24 = TimeFmt.is24()
-    var groupSheet by remember { mutableStateOf<String?>(null) }
     val groups = clock.groups
     val up = clock.upcoming()
     fun ordered(list: List<Alarm>) = list.sortedWith(compareBy({ !it.on }, { ClockMath.next(it, now)?.toEpochSecond() ?: Long.MAX_VALUE }))
@@ -458,12 +462,16 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
         LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (g != null && sel.isEmpty()) {
                 item(key = "edit") {
-                    Row(
-                        Modifier.fillMaxWidth().clip(Mid).background(deepBg()).clickable { groupSheet = g.id }.padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Label("RENAME OR DELETE THIS GROUP", Modifier.weight(1f))
-                        Glyph("settings", pal.onGround.copy(alpha = 0.55f), 18.dp, 2.2f)
+                    // One small button, not a full-width bar.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Row(
+                            Modifier.clip(KomaPill).background(deepBg()).clickable { onGroup(g.id) }.padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Glyph("settings", pal.onGround.copy(alpha = 0.7f), 16.dp, 2.2f)
+                            Spacer(Modifier.width(7.dp))
+                            Label("EDIT GROUP")
+                        }
                     }
                 }
             }
@@ -502,7 +510,7 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
             groups.forEach { g -> item(key = "g_" + g.id) { GroupCard(g.name, g.id) } }
             item(key = "newgroup") {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp).clip(Mid).background(deepBg()).clickable { groupSheet = "new" }.padding(vertical = 16.dp),
+                    Modifier.fillMaxWidth().padding(top = 4.dp).clip(Mid).background(deepBg()).clickable { onGroup("new") }.padding(vertical = 16.dp),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Glyph("plus", pal.onGround.copy(alpha = 0.6f), 18.dp, 2.4f)
@@ -513,20 +521,26 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
             item(key = "pad") { Spacer(Modifier.height(4.dp)) }
         }
     }
-    groupSheet?.let { id ->
-        val existing = groups.firstOrNull { it.id == id }
-        var name by remember(id) { mutableStateOf(existing?.name ?: "") }
-        Sheet(onDismiss = { groupSheet = null }, header = {
-            Label(if (existing == null) "NEW GROUP" else "EDIT GROUP", bold = true)
-        }) {
-            Row(Modifier.fillMaxWidth().clip(Mid).background(cardBg()).padding(horizontal = 20.dp, vertical = 18.dp)) {
-                Field(name, { name = it.take(20) }, "Work, Gym, Weekend...", Modifier.fillMaxWidth())
-            }
-            if (existing != null) TapCard("DELETE GROUP", false, Modifier.fillMaxWidth()) { clock.deleteGroup(id); groupSheet = null; setOpen(null) }
-            SlideTrack("SLIDE TO SAVE", "check", reverse = false, knobBg = pal.onGround, knobInk = pal.ground) {
-                if (existing == null) clock.addGroup(name) else clock.renameGroup(id, name)
-                groupSheet = null
-            }
+}
+
+/** Make, rename or delete an alarm group. Shown over the whole clock screen. */
+@Composable
+private fun GroupSheet(state: HomeState, id: String, onClose: () -> Unit, onDeleted: () -> Unit) {
+    val pal = state.palette
+    val clock = state.clock
+    val groups = clock.groups
+    val existing = groups.firstOrNull { it.id == id }
+    var name by remember(id) { mutableStateOf(existing?.name ?: "") }
+    Sheet(onDismiss = onClose, header = {
+        Label(if (existing == null) "NEW GROUP" else "EDIT GROUP", bold = true)
+    }) {
+        Row(Modifier.fillMaxWidth().clip(Mid).background(cardBg()).padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Field(name, { name = it.take(20) }, "Work, Gym, Weekend...", Modifier.fillMaxWidth())
+        }
+        if (existing != null) TapCard("DELETE GROUP", false, Modifier.fillMaxWidth()) { clock.deleteGroup(id); onDeleted() }
+        SlideTrack("SLIDE TO SAVE", "check", reverse = false, knobBg = pal.onGround, knobInk = pal.ground) {
+            if (existing == null) clock.addGroup(name) else clock.renameGroup(id, name)
+            onClose()
         }
     }
 }

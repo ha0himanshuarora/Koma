@@ -61,6 +61,16 @@ class Prefs(sp: SharedPreferences) {
     init {
         live = this
         migrateStyle(sp)
+        migrateSwipe(sp)
+    }
+
+    /** Swipe up used to have its own search switch next to the gesture. The gesture is now the only control: the old switch becomes the gesture. */
+    private fun migrateSwipe(sp: SharedPreferences) {
+        if (sp.getBoolean("swipe_v2", false)) return
+        val raw = sp.getString("home_gestures", "") ?: ""
+        val e = sp.edit()
+        if ("up" !in Gestures.parse(raw) && sp.getBoolean("home_search", true)) e.putString("home_gestures", Gestures.set(raw, "up", "search"))
+        e.remove("home_search").putBoolean("swipe_v2", true).apply()
     }
 
     /**
@@ -260,7 +270,6 @@ class Prefs(sp: SharedPreferences) {
     var lastMusic by Pref(sp, "last_music", "")
     /** App keys hidden from the drawer and recents. They still show up in search. Separated by "|". */
     var hiddenApps by Pref(sp, "hidden_apps", "")
-    var homeSearch by Pref(sp, "home_search", true)
     var leftHanded by Pref(sp, "left_handed", false)
     var bags by Pref(sp, "bags", "")
     var hiddenCalendars by Pref(sp, "hidden_cals", "")

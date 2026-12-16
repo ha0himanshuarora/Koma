@@ -381,7 +381,7 @@ internal fun TodayDock(state: HomeState, ctx: Context) {
                     onDragStart = { total = 0f },
                     onDragEnd = {
                         if (total < -40.dp.toPx() && free(state)) {
-                            (state.homeGestures()["up"] ?: if (state.prefs.homeSearch) "search" else null)?.let { runGesture(state, it) }
+                            state.homeGestures()["up"]?.let { runGesture(state, it) }
                         }
                     },
                     onDragCancel = { total = 0f },
@@ -402,7 +402,7 @@ internal fun TodayDock(state: HomeState, ctx: Context) {
         ) {
             Glyph("search", ink, 18.dp, 2.2f)
             BasicText(
-                if (state.prefs.homeSearch) "SEARCH OR SWIPE UP" else "SEARCH",
+                if (state.homeGestures()["up"] == "search") "SEARCH OR SWIPE UP" else "SEARCH",
                 style = label(ink.copy(alpha = 0.6f), 11.sp, bold = true).copy(letterSpacing = 0.1.em),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
