@@ -893,3 +893,14 @@ fun ConfirmSheet(title: String, text: String, action: String, onDismiss: () -> U
         }
     }
 }
+
+/**
+ * A page that has just replaced another eases in: it slides a little from the right (or from the left when [fromRight] is false, for coming
+ * back) while fading in. With [animate] false it shows at once, as the first page of a screen does.
+ */
+@Composable
+fun PageEnter(animate: Boolean = true, fromRight: Boolean = true, content: @Composable () -> Unit) {
+    val p = remember { androidx.compose.animation.core.Animatable(if (animate) 0f else 1f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (p.value < 1f) p.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    Box(Modifier.fillMaxSize().graphicsLayer { translationX = (1f - p.value) * size.width * 0.14f * (if (fromRight) 1f else -1f); alpha = p.value }) { content() }
+}

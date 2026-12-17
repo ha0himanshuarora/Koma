@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.koma.launcher.data.ContactStore
 import app.koma.launcher.data.ContactTrash
 import app.koma.launcher.data.PhoneBook
 import app.koma.launcher.data.PhoneEdit
@@ -66,6 +67,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
         "declines" -> { DeclinesPage(state) { page = "" }; return }
         "trash" -> { ContactTrashPage(state, onChanged) { page = "" }; return }
         "recordings" -> { RecordingsPage(state) { page = "" }; return }
+        "groups" -> { ContactGroupsPage(state, onChanged) { page = "" }; return }
     }
     // Reading these makes the page redraw when a permission is answered.
     val contacts = state.contactsGranted
@@ -142,6 +144,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
             }
             Group("YOUR DATA") {
                 ListRow("Call recordings", "Calls recorded in Koma", "mic", t[2 % t.size], onClick = { page = "recordings" })
+                ListRow("Contact groups", "Delete groups you made", "users", t[1 % t.size], onClick = { page = "groups" })
                 ListRow("Deleted contacts", "Kept for 30 days, then gone for good", "trash", t[3 % t.size], onClick = { page = "trash" })
                 ListRow("Clear call history", "Remove every call from Recents", "clock", t[4 % t.size], onClick = { clearAsk = true })
             }
@@ -204,6 +207,43 @@ private fun DeclinesPage(state: HomeState, onBack: () -> Unit) {
 }
 
 /** Deleted contacts: put one back, or delete it for good. */
+/** The contact groups people made: how many each holds, and a button to delete one. The people in a deleted group stay in the contacts. */
+@Composable
+private fun ContactGroupsPage(state: HomeState, onChanged: () -> Unit, onBack: () -> Unit) {
+    val pal = state.palette
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    val groups = remember(tick) { ContactStore.groups(ctx) }
+    val members = remember(tick) { ContactStore.membership(ctx) }
+    AppPage(title = "Groups", sub = "", onBack = onBack) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (groups.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
+                BasicText("NO GROUPS YET", style = monoStyle(pal.onGround.copy(alpha = 0.5f), 11, bold = true))
+            }
+            groups.forEach { g ->
+                val count = members.values.count { g.id in it }
+                val account = g.account.substringAfter('\n', "")
+                Row(Modifier.fillMaxWidth().clip(KomaCorner(20.dp)).background(surfaceColor()).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        BasicText(g.title, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        BasicText("$count ${if (count == 1) "PERSON" else "PEOPLE"}" + if (account.isNotEmpty()) " · $account" else "", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Box(
+                        Modifier.clip(KomaPill).clickable {
+                            if (!PhoneEdit.canWrite(ctx)) { Toast.makeText(ctx, "Allow editing contacts, then try again", Toast.LENGTH_SHORT).show(); state.request(Manifest.permission.WRITE_CONTACTS) }
+                            else state.confirm("Delete the group ${g.title}?", "The $count ${if (count == 1) "person" else "people"} in it stay in your contacts.") {
+                                val ok = ContactStore.deleteGroup(ctx, g.id)
+                                Toast.makeText(ctx, if (ok) "Group deleted" else "Could not delete this group", Toast.LENGTH_SHORT).show()
+                                if (ok) { tick++; onChanged() }
+                            }
+                        }.padding(10.dp),
+                    ) { Glyph("trash", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ContactTrashPage(state: HomeState, onChanged: () -> Unit, onBack: () -> Unit) {
     val pal = state.palette

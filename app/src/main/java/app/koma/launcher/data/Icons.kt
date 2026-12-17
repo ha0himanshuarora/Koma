@@ -133,7 +133,8 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
         clear()
     }
 
-    private class Src(val full: Bitmap, val color: Bitmap?, val mask: Bitmap?, val dominant: Int, val packed: Boolean, val scale: Float, val derived: Boolean = false)
+    /** [bleed] is the whole adaptive icon drawn edge to edge, so it can be cut to any shape without the system shape's corners showing. */
+    private class Src(val full: Bitmap, val color: Bitmap?, val mask: Bitmap?, val dominant: Int, val packed: Boolean, val scale: Float, val derived: Boolean = false, val bleed: Bitmap? = null)
 
     private fun layer(d: Drawable): Bitmap {
         // Adaptive layers are 108dp with the visible 72dp in the middle: scale so the middle fills the bitmap.
@@ -149,6 +150,55 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
         var n = 0
         for (y in 0 until 16) for (x in 0 until 16) if (Color.alpha(s.getPixel(x, y)) > 128) n++
         return n / 256f
+    }
+
+    /**
+     * Whether a cut-out looks like a real glyph rather than noise or a plain block: enough of it, not a filled rectangle, and not
+     * scattered over many pieces. A cut-out that fails would draw as a blob or specks, so the icon is shown whole instead.
+     */
+    private fun sane(b: Bitmap): Boolean {
+        val n = 48
+        val s = Bitmap.createScaledBitmap(b, n, n, true)
+        val on = BooleanArray(n * n)
+        var area = 0
+        var x0 = n
+        var x1 = -1
+        var y0 = n
+        var y1 = -1
+        for (y in 0 until n) for (x in 0 until n) if (Color.alpha(s.getPixel(x, y)) > 128) {
+            on[y * n + x] = true
+            area++
+            if (x < x0) x0 = x
+            if (x > x1) x1 = x
+            if (y < y0) y0 = y
+            if (y > y1) y1 = y
+        }
+        if (area < n * n * 0.02f) return false
+        val box = (x1 - x0 + 1) * (y1 - y0 + 1)
+        if (box > n * n * 0.5f && area.toFloat() / box > 0.9f) return false
+        val seen = BooleanArray(n * n)
+        val stack = IntArray(n * n)
+        var pieces = 0
+        var specks = 0
+        for (i in on.indices) {
+            if (!on[i] || seen[i]) continue
+            var sp = 0
+            stack[sp++] = i
+            seen[i] = true
+            var size = 0
+            while (sp > 0) {
+                val p = stack[--sp]
+                size++
+                val px = p % n
+                val py = p / n
+                if (px > 0 && on[p - 1] && !seen[p - 1]) { seen[p - 1] = true; stack[sp++] = p - 1 }
+                if (px < n - 1 && on[p + 1] && !seen[p + 1]) { seen[p + 1] = true; stack[sp++] = p + 1 }
+                if (py > 0 && on[p - n] && !seen[p - n]) { seen[p - n] = true; stack[sp++] = p - n }
+                if (py < n - 1 && on[p + n] && !seen[p + n]) { seen[p + n] = true; stack[sp++] = p + n }
+            }
+            if (size <= 3) specks++ else pieces++
+        }
+        return pieces <= 8 && specks <= 8
     }
 
     private fun cornersClear(b: Bitmap): Boolean {
@@ -187,7 +237,7 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
      * clearly different from it becomes the silhouette. Returns the mask and a colour copy, or null when the icon
      * is one solid block (nothing to separate) or nearly empty.
      */
-    private fun derive(full: Bitmap): Pair<Bitmap, Bitmap>? {
+    private fun derive(full: Bitmap, strict: Boolean = true): Pair<Bitmap, Bitmap>? {
         val w = full.width
         val h = full.height
         val px = IntArray(w * h)
@@ -213,6 +263,21 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
         val br = (r / n).toInt()
         val bg = (g / n).toInt()
         val bb = (b / n).toInt()
+        // A background that changes round the edge (a gradient, a photo) cannot be told apart from the glyph on it.
+        var spread = 0f
+        for (i in 0 until 48) {
+            val a = i * Math.PI * 2 / 48
+            val x = (w / 2 + cos(a) * (w / 2 - inset)).toInt().coerceIn(0, w - 1)
+            val y = (h / 2 + sin(a) * (h / 2 - inset)).toInt().coerceIn(0, h - 1)
+            val c = px[y * w + x]
+            if (Color.alpha(c) > 200) {
+                val dr = Color.red(c) - br
+                val dg = Color.green(c) - bg
+                val db = Color.blue(c) - bb
+                spread += kotlin.math.sqrt((dr * dr + dg * dg + db * db).toFloat())
+            }
+        }
+        if (strict && spread / n > 40f) return null
         val edge = (w * 0.07f).toInt()
         val maskPx = IntArray(w * h)
         val colorPx = IntArray(w * h)
@@ -235,6 +300,7 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
         if (ratio < 0.03f || ratio > 0.75f) return null
         val m = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         m.setPixels(maskPx, 0, w, 0, 0, w, h)
+        if (strict && !sane(m)) return null
         val c = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         c.setPixels(colorPx, 0, w, 0, 0, w, h)
         return m to c
@@ -252,7 +318,8 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
         null
     }
 
-    private fun source(app: AppInfo): Src? {
+    /** [strict] keeps out cut-outs that look wrong; icons forced into the style leave it off, so every icon follows the style as before. */
+    private fun source(app: AppInfo, strict: Boolean = true): Src? {
         val shortcut = Apps.isShortcut(app)
         val packed = if (shortcut) null else pack?.drawable(app)
         if (packed != null) {
@@ -270,6 +337,7 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
         var color: Bitmap? = null
         var mask: Bitmap? = null
         var scale = 0.7f
+        var bleed: Bitmap? = null
         if (d is AdaptiveIconDrawable) {
             scale = 0.8f
             val fg = d.foreground?.let { layer(it) }
@@ -278,17 +346,22 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
             // square or circle with the logo drawn on it), and outlining that would just draw a square.
             fun glyphy(b: Bitmap) = opaqueRatio(b) in 0.015f..0.5f
             when {
-                mono != null && glyphy(mono) -> { color = fg ?: mono; mask = mono }
-                fg != null && glyphy(fg) -> { color = fg; mask = fg }
-                fg != null -> derive(fg)?.let { color = it.second; mask = it.first; scale = 0.7f }
+                mono != null && glyphy(mono) && (!strict || sane(mono)) -> { color = fg ?: mono; mask = mono }
+                fg != null && glyphy(fg) && (!strict || sane(fg)) -> { color = fg; mask = fg }
+                fg != null -> derive(fg, strict)?.let { color = it.second; mask = it.first; scale = 0.7f }
             }
-        } else if (cornersClear(full) && opaqueRatio(full) < 0.62f) {
+            bleed = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also { b ->
+                val cv = Canvas(b)
+                d.background?.let { cv.drawBitmap(layer(it), 0f, 0f, null) }
+                if (fg != null) cv.drawBitmap(fg, 0f, 0f, null)
+            }
+        } else if (cornersClear(full) && opaqueRatio(full) < 0.62f && (!strict || sane(full))) {
             color = full
             mask = full
         }
         var derived = false
         if (mask == null) {
-            val dv = derive(full)
+            val dv = derive(full, strict)
             if (dv != null) {
                 derived = true
                 mask = dv.first
@@ -296,7 +369,7 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
                 scale = 0.7f
             }
         }
-        return Src(full, color, mask, dominant(color ?: full), false, scale, derived)
+        return Src(full, color, mask, dominant(color ?: full), false, scale, derived, bleed)
     }
 
     /** The app's own icon (or the chosen icon pack's). */
@@ -323,7 +396,7 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
         if (spec.style == "original") return original(app)
         val key = "${app.key}|${spec.style}|${spec.shape}|${spec.bg}|${spec.ink}|${spec.line}|${spec.force}|$packId"
         cache.get(key)?.let { return it }
-        val src = source(app) ?: return null
+        val src = source(app, strict = !spec.force) ?: return null
         val bmp = if (src.packed) src.full else paint(app, src, spec)
         val img = bmp.asImageBitmap()
         cache.put(key, img)
@@ -431,7 +504,7 @@ class IconCache(private val ctx: Context, private val sizePx: Int) {
                 else -> {
                     c.save()
                     c.clipPath(shape)
-                    c.drawBitmap(src.full, 0f, 0f, null)
+                    c.drawBitmap(src.bleed ?: src.full, 0f, 0f, null)
                     c.restore()
                 }
             }

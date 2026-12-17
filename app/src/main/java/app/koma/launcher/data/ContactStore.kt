@@ -134,6 +134,13 @@ object ContactStore {
         }
     }
 
+    /** Deletes the group [id]. The people in it stay in the contacts. */
+    fun deleteGroup(ctx: Context, id: Long): Boolean = try {
+        ctx.contentResolver.delete(ContentUris.withAppendedId(Groups.CONTENT_URI, id), null, null) > 0
+    } catch (e: Exception) {
+        false
+    }
+
     // ---- reading ------------------------------------------------------------------------------------------
 
     private val relationTypes = listOf(

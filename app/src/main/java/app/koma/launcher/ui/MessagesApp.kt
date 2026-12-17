@@ -77,6 +77,8 @@ class MessagesState {
     val selected = mutableStateListOf<Long>()
     /** Ids of the threads currently listed, so a header button can select them all. */
     var visible: List<Long> = emptyList()
+    /** The conversation list's scroll position, kept here so it survives opening a conversation and coming back. */
+    val list = androidx.compose.foundation.lazy.LazyListState()
     var selecting by mutableStateOf(false)
     var filter by mutableStateOf("inbox")
     var unreadOnly by mutableStateOf(false)
@@ -141,12 +143,17 @@ private class ThreadRow(val t: SmsThread, val title: String, val photo: String?,
 fun MessagesOverlay(state: HomeState, ms: MessagesState, book: PhoneBook?) {
     BackHandler { ms.back() }
     val open = ms.chat
-    when {
-        open != null -> ChatPage(state, ms, open)
-        ms.page == "new" -> NewMessagePage(state, ms, book)
-        ms.page == "trash" -> TrashPage(state, ms)
-        ms.page == "starred" -> StarredPage(state, ms)
-        ms.page == "scheduled" -> ScheduledPage(state, ms)
+    // Each page eases in; a different conversation or page starts the motion again.
+    androidx.compose.runtime.key(open?.thread, ms.page) {
+        PageEnter {
+            when {
+                open != null -> ChatPage(state, ms, open)
+                ms.page == "new" -> NewMessagePage(state, ms, book)
+                ms.page == "trash" -> TrashPage(state, ms)
+                ms.page == "starred" -> StarredPage(state, ms)
+                ms.page == "scheduled" -> ScheduledPage(state, ms)
+            }
+        }
     }
 }
 
@@ -286,7 +293,7 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
         ThreadItem(state, ms, r, list, i, r.t.id in pinned, onClick = { openRow(r) }, onLong = { ms.selecting = true; if (r.t.id !in ms.selected) ms.selected.add(r.t.id) }, onCall = onCall, onRead = { toggleRead(r) }, q = q)
     }
 
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = ms.list
     // The rows ahead of the conversations (set-up card, search, chips or result count), to turn a list position back into a conversation.
     val lead = (if (!isDefault) 1 else 0) + 2
     fun rowAt(idx: Int): ThreadRow? {

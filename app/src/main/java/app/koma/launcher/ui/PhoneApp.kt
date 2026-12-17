@@ -145,6 +145,9 @@ fun PhoneApp(state: HomeState) {
     val scope = rememberCoroutineScope()
     val granted = state.contactsGranted && state.callsGranted
     var tab by remember { mutableIntStateOf(listOf("recents", "contacts", "keypad", "messages").indexOf(state.prefs.phoneTab.let { if (it == "favs") "contacts" else it }).coerceAtLeast(0)) }
+    // Kept here, above the pages that replace the list, so coming back from a contact lands where the list was left.
+    val recentsList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val contactsList = androidx.compose.foundation.lazy.rememberLazyListState()
     var settings by remember { mutableStateOf(false) }
     var settingsSeg by remember { mutableIntStateOf(0) }
     var expanded by remember { mutableStateOf<String?>(null) }
@@ -316,10 +319,14 @@ fun PhoneApp(state: HomeState) {
     BackHandler(enabled = settings) { settings = false }
     val toCrop = cropBmp
     val ed = editor
+    // Once any page has been opened over the list, coming back to it eases in too.
+    var visited by remember { mutableStateOf(false) }
+    val onSubpage = ed != null || shown != null || settings || msgs.overlay
+    LaunchedEffect(onSubpage) { if (onSubpage) visited = true }
     if (ed != null) {
         val accounts = remember(ed) { ContactStore.accounts(ctx) }
         val allGroups = remember(ed) { ContactStore.groups(ctx) }
-        Box(Modifier.fillMaxSize()) {
+        PageEnter { Box(Modifier.fillMaxSize()) {
             ContactEditor(
                 state, ed.title, ed.draft, accounts, allGroups, ed.name, ed.photoUri, editorPhoto,
                 onPickPhoto = { picker.launch("image/*") },
@@ -332,7 +339,7 @@ fun PhoneApp(state: HomeState) {
                 cropBmp = null
                 editorPhoto = square
             }
-        }
+        } }
         return
     }
     if (msgs.overlay) {
@@ -340,13 +347,13 @@ fun PhoneApp(state: HomeState) {
         return
     }
     if (settings) {
-        PhoneSettings(state, snap?.book, msgs, settingsSeg, onChanged = { reload++ }) { settings = false }
+        PageEnter { PhoneSettings(state, snap?.book, msgs, settingsSeg, onChanged = { reload++ }) { settings = false } }
         return
     }
     if (shown != null) {
         val tails = remember(shown) { shown.numbers.map { PhoneData.tail(it) }.toSet() }
         val entries = remember(snap, shown) { snap?.all?.filter { PhoneData.tail(it.number) in tails }.orEmpty() }
-        Box(Modifier.fillMaxSize()) {
+        PageEnter { Box(Modifier.fillMaxSize()) {
         ContactDetail(
             state, shown, entries,
             onBack = { openId = null },
@@ -362,10 +369,11 @@ fun PhoneApp(state: HomeState) {
         simAsk?.let { (num, video) ->
             SimSheet(state, num, whoOf(num), bookNow().find(num)?.name, video, onDismiss = { simAsk = null }) { sim -> simAsk = null; ring(num, video, sim?.handle) }
         }
-        }
+        } }
         return
     }
 
+    PageEnter(animate = visited, fromRight = false) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     AppPage(
         title = "Phone",
@@ -405,12 +413,14 @@ fun PhoneApp(state: HomeState) {
             Dialer(snap.book, typed, { typed = it }, pal, rightHand = state.prefs.sliderSide == "right", onCall = { place(it) }, onVideo = { place(it, true) }, onAdd = { addMenu = it })
             return@AppPage
         }
+        // A group that was deleted no longer filters the list.
+        LaunchedEffect(snap.groups) { if (groupTitle != null && snap.groups.none { it.title == groupTitle }) groupTitle = null }
         val q = query.trim()
         val rows: List<PhoneItem> = remember(snap, tab, q, groupTitle) { buildItems(snap, tab, q, groupTitle) }
         val entries = remember(rows) { rows.filterIsInstance<Section>().flatMap { it.rows } }
         val pickedRows = entries.filter { it.key in picked }
         BackHandler(enabled = picked.isNotEmpty()) { picked.clear() }
-        val listState = androidx.compose.runtime.key(tab) { androidx.compose.foundation.lazy.rememberLazyListState() }
+        val listState = if (tab == 0) recentsList else contactsList
         // The rows before the first day or letter, so a position in the list can be turned back into its heading.
         val lead = (if (tab == 0 && !isDefault && !state.prefs.phoneRoleHide) 1 else 0) + (if (searching || query.isNotEmpty()) 1 else 0) +
             (if (tab == 0 && q.isNotEmpty()) 1 else 0) + (if (tab == 1 && snap.groups.isNotEmpty()) 1 else 0) + (if (rows.isEmpty()) 1 else 0)
@@ -489,7 +499,20 @@ fun PhoneApp(state: HomeState) {
                 Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
                 picked.clear()
             }
-            acts += Triple("block", "Block") { blockNumbers(pickedRows.flatMap { it.numbers() }) }
+            if (tab == 0) acts += Triple("block", "Block") { blockNumbers(pickedRows.flatMap { it.numbers() }) }
+            else {
+                // The contact card has Block already; here a long press offers the favourite star instead.
+                val people = pickedRows.filterIsInstance<PersonEntry>().map { it.contact }
+                val allFav = people.isNotEmpty() && people.all { it.starred }
+                acts += Triple(if (allFav) "starslash" else "star", if (allFav) "Unfavourite" else "Favourite") {
+                    needWrite { ok ->
+                        if (!ok) { Toast.makeText(ctx, "Allow contact changes first", Toast.LENGTH_SHORT).show(); return@needWrite }
+                        val done = people.count { PhoneEdit.setStarred(ctx, it.id, !allFav) }
+                        picked.clear(); reload++
+                        Toast.makeText(ctx, if (done > 0) (if (allFav) "Removed from favourites" else "Added to favourites") else "Could not change this", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             acts += Triple("trash", "Delete") {
                 if (tab == 0) {
                     val calls = pickedRows.filterIsInstance<CallEntryRow>()
@@ -506,6 +529,7 @@ fun PhoneApp(state: HomeState) {
             ActionPill(acts, Modifier.align(Alignment.BottomCenter))
         }
         }
+    }
     }
     callerFor?.let { num ->
         val tail = PhoneData.tail(num)
@@ -828,7 +852,7 @@ private fun RowScope.EntryAction(glyph: String, label: String, pal: Palette, pri
 @Composable
 private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pal: Palette, rightHand: Boolean, onCall: (String) -> Unit, onVideo: (String) -> Unit, onAdd: (String) -> Unit) {
     val land = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    val keyH = if (land) 40.dp else 66.dp
+    val keyH = 66.dp
     val all = remember(book, typed) { PhoneData.suggest(book, typed, 60) }
     var full by remember { mutableStateOf(false) }
     LaunchedEffect(all.isEmpty()) { if (all.isEmpty()) full = false }
@@ -838,6 +862,44 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
     val fill = top != null && topNumber.isNotEmpty() && topNumber.filter { it.isDigit() } != typed.filter { it.isDigit() }
     fun go(video: Boolean) { if (fill) onTyped(topNumber) else if (video) onVideo(typed) else onCall(typed) }
     BackHandler(enabled = full) { full = false }
+    if (land) {
+        // Sideways there is no room above the keys: the matches and the number sit on the left, the keys fill the right.
+        Row(Modifier.fillMaxSize().padding(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+                if (all.isNotEmpty()) Box(Modifier.fillMaxWidth().weight(1f, fill = false).clip(KomaCorner(22.dp)).background(surfaceColor())) {
+                    LazyColumn(Modifier.fillMaxWidth()) {
+                        itemsIndexed(all, key = { _, c -> c.id }) { i, c ->
+                            val number = remember(c, typed) { matchedNumber(c, typed) }
+                            SuggestRow(c, number, typed, pal, divider = i > 0, onPick = { onTyped(number) }, onCall = { onCall(number) })
+                        }
+                    }
+                }
+                if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true), modifier = Modifier.padding(vertical = 10.dp))
+                else {
+                    BasicText(typed, style = dispStyle(pal.onGround, if (typed.length > 13) 24 else 32), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    if (!fill) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 30) { onAdd(typed) }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(52.dp).clip(KomaPill).clickable { go(true) }, contentAlignment = Alignment.Center) { Glyph("vcam", pal.onGround.copy(alpha = 0.75f), 24.dp, 1.8f) }
+                    Row(Modifier.weight(2f).height(52.dp).clip(KomaPill).background(pal.tiles[0]).clickable { go(false) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Glyph("phone", pal.ink, 20.dp, 2f)
+                        Spacer(Modifier.width(8.dp))
+                        BasicText("CALL", style = monoStyle(pal.ink, 12, bold = true))
+                    }
+                    Box(Modifier.weight(1f).height(52.dp).clip(KomaPill).pointerInput(typed) { detectTapGestures(onTap = { onTyped(typed.dropLast(1)) }, onLongPress = { onTyped("") }) }, contentAlignment = Alignment.Center) {
+                        if (typed.isNotEmpty()) Glyph("backspace", pal.onGround.copy(alpha = 0.7f), 24.dp, 1.8f)
+                    }
+                }
+            }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val kh = ((maxHeight - 24.dp) / 4).coerceIn(36.dp, 72.dp)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    KeyPad(keyHeight = kh, ink = pal.onGround, tile = surfaceColor(0.08f), accent = pal.tiles[0], showLetters = false, onLongZero = { onTyped("$typed+") }) { onTyped(typed + it) }
+                }
+            }
+        }
+        return
+    }
     val spec = tween<Float>(280, easing = FastOutSlowInEasing)
     val listPad by animateDpAsState(if (full) 76.dp else 0.dp, tween(280, easing = FastOutSlowInEasing), label = "dialListPad")
     Box(Modifier.fillMaxSize().padding(top = LocalHeaderInset.current, bottom = LocalFooterInset.current)) {
@@ -878,7 +940,7 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
             }
             AnimatedVisibility(!full, enter = fadeIn(spec) + expandVertically(tween(280, easing = FastOutSlowInEasing), expandFrom = Alignment.Top), exit = fadeOut(spec) + shrinkVertically(tween(280, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KeyPad(keyHeight = keyH, ink = pal.onGround, tile = surfaceColor(0.08f), accent = pal.tiles[0], showLetters = !land, onLongZero = { onTyped("$typed+") }) { onTyped(typed + it) }
+                    KeyPad(keyHeight = keyH, ink = pal.onGround, tile = surfaceColor(0.08f), accent = pal.tiles[0], showLetters = true, onLongZero = { onTyped("$typed+") }) { onTyped(typed + it) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).height(keyH).clip(KomaPill).clickable { go(true) }, contentAlignment = Alignment.Center) {
                             Glyph("vcam", pal.onGround.copy(alpha = 0.75f), 26.dp, 1.8f)
