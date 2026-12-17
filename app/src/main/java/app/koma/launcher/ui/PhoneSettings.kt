@@ -68,6 +68,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
         "trash" -> { ContactTrashPage(state, onChanged) { page = "" }; return }
         "recordings" -> { RecordingsPage(state) { page = "" }; return }
         "groups" -> { ContactGroupsPage(state, onChanged) { page = "" }; return }
+        "dupes" -> { DuplicatesPage(state, onChanged) { page = "" }; return }
     }
     // Reading these makes the page redraw when a permission is answered.
     val contacts = state.contactsGranted
@@ -96,6 +97,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                 Dropdown(listOf("recents" to "RECENTS", "contacts" to "CONTACTS", "keypad" to "KEYPAD", "messages" to "MESSAGES"), prefs.phoneTab.let { if (it == "favs") "contacts" else it }, "Open on") { prefs.phoneTab = it }
                 Dropdown(listOf("first" to "FIRST NAME", "last" to "LAST NAME"), prefs.phoneSort, "Sort contacts by") { prefs.phoneSort = it }
                 Dropdown(listOf("right" to "RIGHT", "left" to "LEFT"), prefs.sliderSide, "Scroll handle side") { prefs.sliderSide = it }
+                Dropdown(listOf("off" to "OFF", "light" to "LIGHT", "strong" to "STRONG"), prefs.keyHaptic, "Keypad vibration") { prefs.keyHaptic = it }
                 SwitchRow("Group repeated calls", "One line for the same number in a day", prefs.phoneGroup) { prefs.phoneGroup = it }
             }
             if (android.os.Build.VERSION.SDK_INT >= 36) {
@@ -144,6 +146,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
             }
             Group("YOUR DATA") {
                 ListRow("Call recordings", "Calls recorded in Koma", "mic", t[2 % t.size], onClick = { page = "recordings" })
+                ListRow("Duplicate contacts", "Find, merge and ignore repeats", "personadd", t[0], onClick = { page = "dupes" })
                 ListRow("Contact groups", "Delete groups you made", "users", t[1 % t.size], onClick = { page = "groups" })
                 ListRow("Deleted contacts", "Kept for 30 days, then gone for good", "trash", t[3 % t.size], onClick = { page = "trash" })
                 ListRow("Clear call history", "Remove every call from Recents", "clock", t[4 % t.size], onClick = { clearAsk = true })

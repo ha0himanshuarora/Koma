@@ -70,15 +70,24 @@ private fun RowScope.Key(
     val up by rememberUpdatedState(onUp)
     val long by rememberUpdatedState(onLongZero)
     val shape = KomaCorner(24.dp)
+    val view = androidx.compose.ui.platform.LocalView.current
+    val ctx = view.context
+    // The setting is read at each press, so changing it takes effect at once.
+    fun buzz() {
+        when (app.koma.launcher.data.CallPrefs.of(ctx).keyHaptic) {
+            "light" -> view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            "strong" -> view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
     Column(
         Modifier.weight(1f).height(keyHeight)
             .graphicsLayer { scaleX = 1f - 0.05f * t; scaleY = 1f - 0.05f * t }
             .clip(shape).background(accent.copy(alpha = 0.5f * t).compositeOver(tile)).border(1.dp, ink.copy(alpha = 0.07f), shape)
             .pointerInput(k) {
                 detectTapGestures(
-                    onPress = { pressed = true; down?.invoke(k); tryAwaitRelease(); pressed = false; up?.invoke(k) },
+                    onPress = { pressed = true; buzz(); down?.invoke(k); tryAwaitRelease(); pressed = false; up?.invoke(k) },
                     onTap = { key(k) },
-                    onLongPress = { if (k == '0') long?.invoke() },
+                    onLongPress = { if (k == '0') { buzz(); long?.invoke() } },
                 )
             },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,

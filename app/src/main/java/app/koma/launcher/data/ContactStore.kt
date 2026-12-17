@@ -237,22 +237,51 @@ object ContactStore {
         return ops
     }
 
-    /** Saves a new contact. Returns its id, or null if it could not be saved. */
+    /**
+     * Saves a new contact. Returns its id, or null if it could not be saved. "Phone" (an empty account) is kept in the phone's own account, which
+     * some makers name themselves (Samsung's is "vnd.sec.contact.phone") and refuse a contact without one; each plausible account is tried in turn.
+     */
     fun create(ctx: Context, draft: ContactDraft): Long? {
         val d = draft.cleaned()
         if (d.isEmpty) return null
-        return try {
-            val type = d.account.substringBefore('\n', "").ifEmpty { null }
-            val name = if (type == null) null else d.account.substringAfter('\n', "")
-            val ops = ArrayList<ContentProviderOperation>()
-            ops += ContentProviderOperation.newInsert(RawContacts.CONTENT_URI).withValue(RawContacts.ACCOUNT_TYPE, type).withValue(RawContacts.ACCOUNT_NAME, name).build()
-            ops += dataOps(d, null)
-            val res = ctx.contentResolver.applyBatch(ContactsContract.AUTHORITY, ArrayList(ops))
-            val rawId = ContentUris.parseId(res[0].uri ?: return null)
-            ctx.contentResolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.CONTACT_ID), "${RawContacts._ID}=?", arrayOf(rawId.toString()), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
-        } catch (e: Exception) {
-            null
+        val wanted = d.account.substringBefore('\n', "").ifEmpty { null }
+        val tries = ArrayList<Pair<String?, String?>>()
+        if (wanted != null) tries += wanted to d.account.substringAfter('\n', "")
+        else {
+            tries += localAccounts(ctx)
+            tries += null to null
+            tries += "vnd.sec.contact.phone" to "vnd.sec.contact.phone"
+            tries += "com.android.localphone" to "Phone"
         }
+        for ((type, name) in tries.distinct()) insert(ctx, d, type, name)?.let { return it }
+        return null
+    }
+
+    /** The accounts of the phone itself that already hold contacts: the maker's own, or Android's local one. */
+    private fun localAccounts(ctx: Context): List<Pair<String?, String?>> {
+        val out = LinkedHashSet<Pair<String?, String?>>()
+        try {
+            ctx.contentResolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME), "${RawContacts.DELETED}=0 AND ${RawContacts.ACCOUNT_TYPE} IS NOT NULL", null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val type = c.getString(0) ?: continue
+                    val t = type.lowercase()
+                    if (!t.contains("sim") && (t.contains("sec.contact") || t.contains("samsung") || t.contains("local") || t.contains("device") || t.contains("phone"))) out += type to (c.getString(1) ?: "")
+                }
+            }
+        } catch (e: Exception) {
+        }
+        return out.toList()
+    }
+
+    private fun insert(ctx: Context, d: ContactDraft, type: String?, name: String?): Long? = try {
+        val ops = ArrayList<ContentProviderOperation>()
+        ops += ContentProviderOperation.newInsert(RawContacts.CONTENT_URI).withValue(RawContacts.ACCOUNT_TYPE, type).withValue(RawContacts.ACCOUNT_NAME, name).build()
+        ops += dataOps(d, null)
+        val res = ctx.contentResolver.applyBatch(ContactsContract.AUTHORITY, ArrayList(ops))
+        val rawId = ContentUris.parseId(res[0].uri ?: throw IllegalStateException("no raw contact"))
+        ctx.contentResolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.CONTACT_ID), "${RawContacts._ID}=?", arrayOf(rawId.toString()), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
+    } catch (e: Exception) {
+        null
     }
 
     /** Replaces every detail of the contact's main raw contact with [draft]. */

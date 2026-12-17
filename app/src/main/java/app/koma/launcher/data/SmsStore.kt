@@ -348,13 +348,36 @@ object SmsStore {
         }
     }
 
+    /** Deletes many messages at once, a hundred to a query, so a big trash does not mean hundreds of separate database calls. */
+    fun deleteMessages(ctx: Context, keys: Collection<String>) {
+        for (kind in listOf('s', 'm')) {
+            val ids = keys.filter { it.isNotEmpty() && it[0] == kind }.mapNotNull { it.drop(1).toLongOrNull() }
+            val uri = Uri.parse(if (kind == 'm') "content://mms" else "content://sms")
+            ids.chunked(100).forEach { part -> try { ctx.contentResolver.delete(uri, "_id IN (" + part.joinToString(",") + ")", null) } catch (e: Exception) { } }
+        }
+    }
+
+    /** The messages behind [keys], each conversation read once instead of once per message. */
+    fun findAll(ctx: Context, keys: Collection<String>): List<SmsMsg> {
+        val wanted = keys.toHashSet()
+        val threads = HashSet<Long>()
+        for (kind in listOf('s', 'm')) {
+            val ids = keys.filter { it.isNotEmpty() && it[0] == kind }.mapNotNull { it.drop(1).toLongOrNull() }
+            val uri = Uri.parse(if (kind == 'm') "content://mms" else "content://sms")
+            ids.chunked(100).forEach { part ->
+                try { ctx.contentResolver.query(uri, arrayOf("thread_id"), "_id IN (" + part.joinToString(",") + ")", null, null)?.use { while (it.moveToNext()) threads += it.getLong(0) } } catch (e: Exception) { }
+            }
+        }
+        return threads.flatMap { t -> messages(ctx, t).filter { it.key in wanted } }
+    }
+
     /** Deletes what has been in the trash for 30 days. */
     fun purgeTrash(ctx: Context) {
         val limit = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
         val t = SmsMeta.trashedThreads(ctx).filterValues { it < limit }.keys
         if (t.isNotEmpty()) { deleteThreads(ctx, t); SmsMeta.restoreThreads(ctx, t) }
         val m = SmsMeta.trashedMessages(ctx).filterValues { it < limit }.keys
-        if (m.isNotEmpty()) { m.forEach { deleteMessage(ctx, it) }; SmsMeta.restoreMessages(ctx, m) }
+        if (m.isNotEmpty()) { deleteMessages(ctx, m); SmsMeta.restoreMessages(ctx, m) }
     }
 
     /** The conversation for [numbers], made if it does not exist yet. Needs to be the messaging app. */

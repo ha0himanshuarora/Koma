@@ -133,7 +133,7 @@ fun CallerSheet(state: HomeState, number: String, entries: List<CallEntry>, onDi
 
 /** The calls with one contact: how many, how long, and the latest few. */
 @Composable
-fun CallHistory(entries: List<CallEntry>, pal: Palette) {
+fun CallHistory(entries: List<CallEntry>, pal: Palette, onClear: (() -> Unit)? = null) {
     if (entries.isEmpty()) return
     val s = remember(entries) { PhoneLogic.stats(entries) }
     Group("CALL HISTORY") {
@@ -153,6 +153,7 @@ fun CallHistory(entries: List<CallEntry>, pal: Palette) {
                 if (e.type == PhoneData.MISSED) "bolt" else "phone", pal.tiles[(e.type) % pal.tiles.size],
             )
         }
+        if (onClear != null) ListRow("Delete call history", "Also removes these calls from the phone's log", "trash", pal.tiles[4 % pal.tiles.size], onClick = onClear)
     }
 }
 

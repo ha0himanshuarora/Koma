@@ -245,13 +245,14 @@ fun PhoneApp(state: HomeState) {
         afterCallEdit = null
         if (ok) a?.invoke() else Toast.makeText(ctx, "Allow call history changes to delete calls", Toast.LENGTH_SHORT).show()
     }
-    fun deleteCalls(calls: List<CallEntryRow>) {
+    fun deleteCallIds(ids: List<Long>) {
         val go: () -> Unit = {
-            if (PhoneEdit.deleteCalls(ctx, calls.flatMap { it.group.ids })) { picked.clear(); reload++ }
+            if (PhoneEdit.deleteCalls(ctx, ids)) { picked.clear(); reload++ }
             else Toast.makeText(ctx, "Could not delete these calls", Toast.LENGTH_SHORT).show()
         }
         if (PhoneEdit.canEditCalls(ctx)) go() else { afterCallEdit = go; callEditPerm.launch(Manifest.permission.WRITE_CALL_LOG) }
     }
+    fun deleteCalls(calls: List<CallEntryRow>) = deleteCallIds(calls.flatMap { it.group.ids })
     fun blockNumbers(numbers: List<String>) {
         if (!Blocking.available(ctx)) { Toast.makeText(ctx, "Make Koma your Phone app to block numbers", Toast.LENGTH_SHORT).show(); return }
         val n = numbers.distinct().count { Blocking.block(ctx, it) }
@@ -359,6 +360,7 @@ fun PhoneApp(state: HomeState) {
             onBack = { openId = null },
             onCall = { place(it) },
             onVideo = { place(it, true) },
+            onClearCalls = { ids -> state.confirm("Delete call history with ${shown.name}?", "${ids.size} call${if (ids.size == 1) "" else "s"} will be removed from the phone's call log too.") { deleteCallIds(ids) } },
             onEdit = { startEdit(shown) },
             onBlock = if (Blocking.available(ctx)) ({
                 val n = shown.numbers.count { Blocking.block(ctx, it) }
@@ -880,7 +882,11 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                     if (!fill) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 30) { onAdd(typed) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).height(52.dp).clip(KomaPill).clickable { go(true) }, contentAlignment = Alignment.Center) { Glyph("vcam", pal.onGround.copy(alpha = 0.75f), 24.dp, 1.8f) }
+                    Row(Modifier.weight(2f).height(52.dp).clip(KomaPill).background(surfaceColor(0.12f)).clickable { go(true) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Glyph("vcam", pal.onGround, 22.dp, 1.8f)
+                        Spacer(Modifier.width(8.dp))
+                        BasicText("VIDEO", style = monoStyle(pal.onGround, 12, bold = true))
+                    }
                     Row(Modifier.weight(2f).height(52.dp).clip(KomaPill).background(pal.tiles[0]).clickable { go(false) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Glyph("phone", pal.ink, 20.dp, 2f)
                         Spacer(Modifier.width(8.dp))
@@ -942,8 +948,13 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     KeyPad(keyHeight = keyH, ink = pal.onGround, tile = surfaceColor(0.08f), accent = pal.tiles[0], showLetters = true, onLongZero = { onTyped("$typed+") }) { onTyped(typed + it) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f).height(keyH).clip(KomaPill).clickable { go(true) }, contentAlignment = Alignment.Center) {
-                            Glyph("vcam", pal.onGround.copy(alpha = 0.75f), 26.dp, 1.8f)
+                        Row(
+                            Modifier.weight(2f).height(keyH).clip(KomaPill).background(surfaceColor(0.12f)).clickable { go(true) },
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Glyph("vcam", pal.onGround, 22.dp, 1.8f)
+                            Spacer(Modifier.width(8.dp))
+                            BasicText("VIDEO", style = monoStyle(pal.onGround, 12, bold = true))
                         }
                         Row(
                             Modifier.weight(2f).height(keyH).clip(KomaPill).background(pal.tiles[0]).clickable { go(false) },
@@ -1013,7 +1024,7 @@ private fun highlightDigits(number: String, typed: String, color: Color): androi
 @Composable
 private fun ContactDetail(
     state: HomeState, c: Contact, entries: List<CallEntry>,
-    onBack: () -> Unit, onCall: (String) -> Unit, onVideo: (String) -> Unit, onStar: (Boolean) -> Unit, onEdit: () -> Unit, onBlock: (() -> Unit)?,
+    onBack: () -> Unit, onCall: (String) -> Unit, onVideo: (String) -> Unit, onStar: (Boolean) -> Unit, onEdit: () -> Unit, onBlock: (() -> Unit)?, onClearCalls: (List<Long>) -> Unit,
 ) {
     val pal = state.palette
     val ctx = LocalContext.current
@@ -1081,7 +1092,7 @@ private fun ContactDetail(
                 }
                 if (d.note.isNotBlank()) Group("NOTE") { ListRow(d.note, "", "note", pal.tiles[2 % pal.tiles.size]) }
             }
-            CallHistory(entries, pal)
+            CallHistory(entries, pal, onClear = { onClearCalls(entries.map { it.id }) })
             Group {
                 ListRow("Open in Contacts", "Accounts, groups, linked contacts", "users", pal.tiles[2 % pal.tiles.size], onClick = { PhoneEdit.openCard(ctx, c) })
                 if (onBlock != null) ListRow("Block this contact", "Stop calls from their numbers", "lock", pal.tiles[4 % pal.tiles.size], onClick = onBlock)

@@ -202,6 +202,8 @@ class Prefs(sp: SharedPreferences) {
     var callBlockUnknown by Pref(sp, "call_block_unknown", false)
     /** Reject calls the network itself marks as spam (a name like "Spam Alert"). */
     var callBlockSpam by Pref(sp, "call_block_spam", true)
+    /** How much the keypad vibrates under a finger: off, light or strong. */
+    var keyHaptic by Pref(sp, "key_haptic", "light")
     /** The quick decline messages, one per line. Empty means the built-in ones. */
     var callDeclines by Pref(sp, "call_declines", "")
     /** The "make Koma your Phone app" card on Recents was closed. */

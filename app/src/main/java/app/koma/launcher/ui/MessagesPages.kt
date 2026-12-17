@@ -34,6 +34,7 @@ import app.koma.launcher.data.SmsMsg
 import app.koma.launcher.data.SmsRole
 import app.koma.launcher.data.SmsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private fun listStamp(ms: Long) = SmsLogic.listTime(ms)
@@ -73,21 +74,28 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
     val pal = state.palette
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val threads = remember(tick, ms.rev) { SmsMeta.trashedThreads(ctx) }
     val keys = remember(tick, ms.rev) { SmsMeta.trashedMessages(ctx) }
     val titles by produceState(emptyMap<Long, String>(), threads) {
         value = withContext(Dispatchers.IO) { threads.keys.associateWith { id -> SmsStore.threadAddresses(ctx, id).joinToString(", ") { SmsStore.nameOf(ctx, it) }.ifEmpty { "Conversation" } } }
     }
     val msgs by produceState(emptyList<Found>(), keys) {
-        value = withContext(Dispatchers.IO) { keys.keys.mapNotNull { k -> SmsStore.find(ctx, k)?.let { Found(it, SmsStore.nameOf(ctx, it.address)) } }.sortedByDescending { keys[it.m.key] } }
+        value = withContext(Dispatchers.IO) {
+            val names = HashMap<String, String>()
+            SmsStore.findAll(ctx, keys.keys).map { Found(it, names.getOrPut(it.address) { SmsStore.nameOf(ctx, it.address) }) }.sortedByDescending { keys[it.m.key] }
+        }
     }
     fun days(at: Long) = (30 - ((System.currentTimeMillis() - at) / 86_400_000L).toInt()).coerceAtLeast(0)
     PageFrame {
         PageBar("Trash", onBack = { ms.page = null }) {
             if (threads.isNotEmpty() || keys.isNotEmpty()) Pill("EMPTY", pal.tiles[0], pal.ink, height = 36) {
                 state.confirm("Empty the trash?", "Everything in it is deleted for good and cannot be brought back.") {
-                    SmsStore.deleteThreads(ctx, threads.keys); keys.keys.forEach { SmsStore.deleteMessage(ctx, it) }
-                    SmsMeta.restoreThreads(ctx, threads.keys); SmsMeta.restoreMessages(ctx, keys.keys); tick++; ms.reload()
+                    val ids = threads.keys.toList(); val gone = keys.keys.toList()
+                    scope.launch {
+                        withContext(Dispatchers.IO) { SmsStore.deleteThreads(ctx, ids); SmsStore.deleteMessages(ctx, gone) }
+                        SmsMeta.restoreThreads(ctx, ids); SmsMeta.restoreMessages(ctx, gone); tick++; ms.reload()
+                    }
                 }
             }
         }
@@ -98,14 +106,14 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
                     RestoreRow(
                         title = titles[id] ?: "Conversation", caption = "Conversation · ${days(at)} days left",
                         onRestore = { SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() },
-                        onDelete = { state.confirm("Delete this conversation for good?", "It cannot be brought back.") { SmsStore.deleteThreads(ctx, listOf(id)); SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() } },
+                        onDelete = { state.confirm("Delete this conversation for good?", "It cannot be brought back.") { scope.launch { withContext(Dispatchers.IO) { SmsStore.deleteThreads(ctx, listOf(id)) }; SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() } } },
                     )
                 }
                 msgs.forEach { f ->
                     RestoreRow(
                         title = f.m.body.ifEmpty { "Picture message" }, caption = "${f.title} · ${days(keys[f.m.key] ?: 0L)} days left", maxLines = 2,
                         onRestore = { SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() },
-                        onDelete = { state.confirm("Delete this message for good?", "It cannot be brought back.") { SmsStore.deleteMessage(ctx, f.m.key); SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() } },
+                        onDelete = { state.confirm("Delete this message for good?", "It cannot be brought back.") { scope.launch { withContext(Dispatchers.IO) { SmsStore.deleteMessage(ctx, f.m.key) }; SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() } } },
                     )
                 }
             }
