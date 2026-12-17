@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -74,7 +75,7 @@ private fun BarIcon(glyph: String, size: Int = 40, modifier: Modifier = Modifier
 
 /**
  * Bottom bar while editing: one floating card. Left, the main actions (add, and options or remove for the selected
- * tile); right, grid size, theme and settings.
+ * tile); right, grid size, tile style and settings.
  */
 @Composable
 fun EditBar(state: HomeState) {
@@ -93,16 +94,12 @@ fun EditBar(state: HomeState) {
             }
             if (sel != null) {
                 Pill("OPTIONS", pal.onGround, pal.ground, Modifier.tourTarget("edit_options"), height = 40) { state.sheetId = sel.id }
-                // Remove is the X on the tile itself (and in Options). A tile's colour is in its Options; this opens the tile style.
-                BarIcon("widget", 40) { state.sheetId = null; state.showStyles = true }
             }
             Spacer(Modifier.weight(1f))
             val ic = if (sel != null) 36 else 40
             BarIcon("all", ic) { state.sheetId = null; state.showGrid = true }
-            BarIcon("palette", ic) {
-                state.finishEdit()
-                state.open(Screen.Settings, "colour")
-            }
+            // Remove is the X on the tile itself (and in Options), and a tile's colour is in its Options; this opens the tile style.
+            BarIcon("widget", ic) { state.sheetId = null; state.showStyles = true }
             BarIcon("settings", ic) {
                 state.finishEdit()
                 state.open(Screen.Settings)
@@ -153,36 +150,36 @@ fun GridSheet(state: HomeState) {
     val close = { state.showGrid = false }
     Sheet(onDismiss = close, header = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                BasicText("GRID SIZE", style = dispStyle(pal.onGround, 22))
-                BasicText(if (state.today) "${state.gridCols} ACROSS" else "${state.gridCols} ACROSS / ${state.gridRows} ROWS ON SCREEN", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 10))
-            }
+            BasicText("GRID SIZE", style = dispStyle(pal.onGround, 22), modifier = Modifier.weight(1f))
             Pill("DONE", pal.tiles[0], pal.ink, height = 36, onClick = close)
         }
     }) {
-        Group(
-            "GRID",
-            hint = "The home screen still scrolls, so you can keep adding rows.",
-        ) {
-            Dropdown(listOf("4" to "4 COLUMNS", "5" to "5 COLUMNS", "6" to "6 COLUMNS"), state.gridCols.toString(), "Across") { if (state.today) prefs.todayCols = it.toInt() else prefs.gridCols = it.toInt() }
-            // The Today home sizes its rows like its columns, so rows on screen only apply to the classic home.
-            if (!state.today) Dropdown(listOf("8" to "8 ROWS", "9" to "9 ROWS", "10" to "10 ROWS"), prefs.gridRows.toString(), "Rows on screen") { prefs.gridRows = it.toInt() }
-        }
-        Group("GAPS") {
-            SwitchRow("Keep a gap when removing", "", prefs.keepGaps) { prefs.keepGaps = it }
-        }
-        Group("PREVIEW") {
-            GroupPad {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    repeat(state.gridRows) { r ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            repeat(state.gridCols) { c ->
-                                Box(Modifier.weight(1f).height(10.dp).clip(KomaCorner(3.dp)).background(pal.tiles[(r + c) % pal.tiles.size].copy(alpha = 0.85f)))
-                            }
+        val colOptions = listOf(4, 5, 6)
+        val rowOptions = listOf(8, 9, 10)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            // A miniature of the screen: every cell is a tile slot, so a change shows at once.
+            Column(Modifier.weight(0.42f).aspectRatio(0.56f).clip(KomaCorner(22.dp)).background(surfaceColor(0.1f)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(state.gridRows) { r ->
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(state.gridCols) { c ->
+                            Box(Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(4.dp)).background(pal.tiles[(r + c) % pal.tiles.size].copy(alpha = 0.85f)))
                         }
                     }
                 }
             }
+            Column(Modifier.weight(0.58f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText("ACROSS", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true), modifier = Modifier.padding(start = 6.dp))
+                SegmentSwitch(colOptions.map { it.toString() }, colOptions.indexOf(state.gridCols).coerceAtLeast(0)) { if (state.today) prefs.todayCols = colOptions[it] else prefs.gridCols = colOptions[it] }
+                // The Today home sizes its rows like its columns, so rows on screen only apply to the classic home.
+                if (!state.today) {
+                    BasicText("ROWS ON SCREEN", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true), modifier = Modifier.padding(start = 6.dp, top = 6.dp))
+                    SegmentSwitch(rowOptions.map { it.toString() }, rowOptions.indexOf(state.gridRows).coerceAtLeast(0)) { prefs.gridRows = rowOptions[it] }
+                }
+                BasicText("The home screen still scrolls, so you can keep adding rows.", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 12), modifier = Modifier.padding(start = 6.dp, top = 6.dp))
+            }
+        }
+        Group {
+            SwitchRow("Keep a gap when removing", "Leave the empty slot instead of pulling tiles up", prefs.keepGaps) { prefs.keepGaps = it }
         }
     }
 }

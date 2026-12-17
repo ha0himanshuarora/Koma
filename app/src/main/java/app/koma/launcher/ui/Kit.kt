@@ -708,8 +708,12 @@ internal fun PillTip(label: String, modifier: Modifier = Modifier, rail: Boolean
 @Composable
 fun ActionPill(items: List<Triple<String, String, () -> Unit>>, modifier: Modifier = Modifier) {
     val pal = LocalPalette.current
+    // Tells sheets how much room the pill takes, so a confirmation floats above it instead of covering it.
+    val hold = remember { PillHold() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.DisposableEffect(Unit) { Pills.stack.add(hold); onDispose { Pills.stack.remove(hold) } }
     Row(
-        modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
+        modifier.fillMaxWidth().onSizeChanged { hold.height = with(density) { it.height.toDp() } }.padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items.forEachIndexed { i, (glyph, name, onClick) ->
@@ -826,14 +830,14 @@ fun BigPage(
  * [header] stays fixed at the top and [footer] fixed at the bottom while the content between them scrolls.
  */
 @Composable
-fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? = null, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismiss: () -> Unit, float: Boolean = false, header: (@Composable ColumnScope.() -> Unit)? = null, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPalette.current
     val none = remember { MutableInteractionSource() }
     // With a bottom pill on screen the sheet floats just above it, as a card, and barely dims the page; without one it sits on the bottom edge.
     val pill = Pills.top
-    val floating = pill > 0.dp
+    val floating = float || pill > 0.dp
     val shape = if (floating) KomaCorner(26.dp) else KomaCorner(topStart = 26.dp, topEnd = 26.dp)
-    val dim = if (floating) 0.18f else 0.5f
+    val dim = if (float) 0.32f else if (floating) 0.18f else 0.5f
     ScrimTrack(dim)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)).clickable(interactionSource = none, indication = null, onClick = onDismiss),
@@ -865,6 +869,27 @@ fun Sheet(onDismiss: () -> Unit, header: (@Composable ColumnScope.() -> Unit)? =
             if (footer != null) {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = footer)
             }
+        }
+    }
+}
+
+/**
+ * Asked before something is deleted for good: [title] says what, [text] what happens to it, [action] labels the red button. It always floats
+ * as a card above the bottom of the screen, like the sheets over a bottom pill. Like [Sheet], it belongs at the page root.
+ */
+@Composable
+fun ConfirmSheet(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val pal = LocalPalette.current
+    val red = Color(0xFFE5484D)
+    Sheet(onDismiss = onDismiss, float = true) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(52.dp).clip(KomaCorner(18.dp)).background(red.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) { Glyph("trash", red, 26.dp, 2.2f) }
+            BasicText(title, style = dispStyle(pal.onGround, 22), modifier = Modifier.weight(1f))
+        }
+        BasicText(text, style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pill("CANCEL", pal.onGround.copy(alpha = 0.12f), pal.onGround, Modifier.weight(1f), height = 52) { onDismiss() }
+            Pill(action, red, Color.White, Modifier.weight(1f), height = 52) { onDismiss(); onConfirm() }
         }
     }
 }

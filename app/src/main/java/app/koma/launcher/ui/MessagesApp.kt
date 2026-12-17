@@ -8,8 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -64,7 +62,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** A conversation that is open: [to] are the people in it, [draft] is text waiting in the message box. */
-class Chat(val thread: Long, val to: List<String>, val draft: String = "")
+/** An open conversation. [focus] is the key of a message to scroll to and flash when it opens. */
+class Chat(val thread: Long, val to: List<String>, val draft: String = "", val focus: String? = null)
 
 /** What the Messages tab is showing, kept by the Phone app so the tab and its pages share it. */
 class MessagesState {
@@ -274,7 +273,8 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
     if (q.isNotEmpty()) list = visible.filter { it.title.contains(q, true) || it.t.snippet.contains(q, true) || it.t.id in hits }
     val unreadTotal = inbox.sumOf { it.t.unread }
     val pins = list.filter { it.t.id in pinned && q.isEmpty() }.sortedBy { pinned.indexOf(it.t.id) }
-    val rest = list.filter { it.t.id !in pins.map { p -> p.t.id }.toSet() }
+    val pinIds = pins.mapTo(HashSet()) { it.t.id }
+    val rest = list.filter { it.t.id !in pinIds }
 
     BackHandler(enabled = ms.selecting || ms.query.isNotEmpty()) { if (ms.selecting) ms.clearSelection() else ms.query = "" }
 
@@ -332,7 +332,7 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
             label = { idx -> rowAt(idx.coerceAtLeast(lead))?.let { if (it.t.id in pinned && q.isEmpty()) "PINNED" else SmsLogic.dayLabel(it.t.date).uppercase() }.orEmpty() },
         )
         if (ms.menu) MessagesMenu(state, ms)
-        if (ms.selecting) SelectionBar(state, ms, rows, pinned, onCall = onCall, onMore = { more = true }, modifier = Modifier.align(Alignment.BottomCenter))
+        if (ms.selecting) SelectionBar(state, ms, rows, pinned, onCall = onCall, onMore = { more = true }, onDelete = { ids -> state.confirm(if (ids.size == 1) "Delete this conversation?" else "Delete ${ids.size} conversations?", "Deleted conversations go to the trash in Messages for 30 days, then are gone for good.") { SmsMeta.trashThreads(ctx, ids); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.clearSelection(); ms.reload() } }, modifier = Modifier.align(Alignment.BottomCenter))
         if (addCat) NameDialog(state, "New category", "Category name", onDismiss = { addCat = false }) { name -> SmsMeta.addCategory(ctx, name); ms.filter = name.trim(); addCat = false; ms.reload() }
         if (more) Sheet({ more = false }) {
             val ids = ms.selected.toList()
@@ -428,7 +428,7 @@ private fun ThreadItem(
 }
 
 @Composable
-private fun SelectionBar(state: HomeState, ms: MessagesState, rows: List<ThreadRow>, pinned: List<Long>, onCall: (String) -> Unit, onMore: () -> Unit, modifier: Modifier) {
+private fun SelectionBar(state: HomeState, ms: MessagesState, rows: List<ThreadRow>, pinned: List<Long>, onCall: (String) -> Unit, onMore: () -> Unit, onDelete: (List<Long>) -> Unit, modifier: Modifier) {
     val pal = state.palette
     val ctx = LocalContext.current
     val ids = ms.selected.toList()
@@ -438,7 +438,7 @@ private fun SelectionBar(state: HomeState, ms: MessagesState, rows: List<ThreadR
         number?.let { n -> Triple("phone", "Call") { ms.clearSelection(); onCall(n) } },
         Triple("check", "Mark read") { ids.forEach { SmsStore.markRead(ctx, it) }; ms.clearSelection(); ms.reload() },
         Triple("pin", if (allPinned) "Unpin" else "Pin") { SmsMeta.pin(ctx, ids, !allPinned); ms.clearSelection(); ms.reload() },
-        Triple("trash", "Delete") { SmsMeta.trashThreads(ctx, ids); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.clearSelection(); ms.reload() },
+        Triple("trash", "Delete") { onDelete(ids) },
         Triple("more", "More", onMore),
     ), modifier)
 }
@@ -502,7 +502,7 @@ private fun NewMessagePage(state: HomeState, ms: MessagesState, book: PhoneBook?
     fun add(n: String) { val v = n.trim(); if (v.isNotEmpty() && ms.newTo.none { SmsLogic.same(it, v) }) ms.newTo = ms.newTo + v; typed = "" }
     Box(Modifier.fillMaxSize()) {
     PageFrame {
-        PageBar("New message", "To start a conversation", onBack = { ms.page = null })
+        PageBar("New message", onBack = { ms.page = null })
         Row(Modifier.fillMaxWidth().clip(KomaCorner(20.dp)).background(surfaceColor(0.1f)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (ms.newTo.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -107,6 +107,9 @@ object PhoneLogic {
     }
 
     /** A number that is not a contact, has rung at least three times, and was never answered or called back. */
+    /** True when a name the network gave a caller says it is spam or a scam ("Spam Alert From Jio", "Scam Likely"). */
+    fun carrierSpam(name: String): Boolean = Regex("\\b(spam|scam|fraud)", RegexOption.IGNORE_CASE).containsMatchIn(name)
+
     fun looksSpammy(s: CallStats, known: Boolean): Boolean = !known && s.missed + s.declined + s.incoming >= 3 && s.answered == 0 && s.outgoing == 0
 
     private val phoneTypes = listOf("Home" to 1, "Mobile" to 2, "Work" to 3, "Other" to 7)

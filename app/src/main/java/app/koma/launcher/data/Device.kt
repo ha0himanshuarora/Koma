@@ -22,9 +22,10 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import java.time.LocalDate
 
-data class Person(val id: Long, val name: String, val lookup: String)
+data class Person(val id: Long, val name: String, val lookup: String, val photo: String? = null)
 
-data class CallRow(val name: String, val number: String, val type: Int, val date: Long)
+/** One line of the recent-calls widget: [count] calls of the same kind in a row with the same number are folded into one. */
+data class CallRow(val name: String, val number: String, val type: Int, val date: Long, val count: Int = 1)
 
 data class DeviceInfo(val battery: Int, val charging: Boolean, val storagePct: Int, val memPct: Int, val network: String)
 
@@ -41,10 +42,10 @@ object Device {
         try {
             ctx.contentResolver.query(
                 ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME, ContactsContract.Contacts.LOOKUP_KEY),
+                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME, ContactsContract.Contacts.LOOKUP_KEY, ContactsContract.Contacts.PHOTO_THUMBNAIL_URI),
                 "${ContactsContract.Contacts.STARRED}=1", null, "${ContactsContract.Contacts.DISPLAY_NAME} ASC",
             )?.use { c ->
-                while (c.moveToNext() && out.size < limit) out.add(Person(c.getLong(0), c.getString(1) ?: "?", c.getString(2) ?: ""))
+                while (c.moveToNext() && out.size < limit) out.add(Person(c.getLong(0), c.getString(1) ?: "?", c.getString(2) ?: "", c.getString(3)))
             }
         } catch (e: SecurityException) {
         }
@@ -77,9 +78,17 @@ object Device {
                 arrayOf(CallLog.Calls.CACHED_NAME, CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE),
                 null, null, "${CallLog.Calls.DATE} DESC",
             )?.use { c ->
+                // The log keeps an empty name for numbers that are not contacts, so fall back to a name the network gave, then the number.
                 while (c.moveToNext() && out.size < limit) {
-                    val number = c.getString(1) ?: ""
-                    out.add(CallRow(c.getString(0) ?: number.ifEmpty { "Unknown" }, number, c.getInt(2), c.getLong(3)))
+                    val number = c.getString(1).orEmpty()
+                    val type = c.getInt(2)
+                    val last = out.lastOrNull()
+                    if (last != null && last.type == type && number.isNotEmpty() && PhoneData.tail(last.number) == PhoneData.tail(number)) {
+                        out[out.lastIndex] = last.copy(count = last.count + 1)
+                        continue
+                    }
+                    val name = c.getString(0).orEmpty().ifBlank { CarrierNames.get(ctx, number) }.ifBlank { number.ifEmpty { "Private number" } }
+                    out.add(CallRow(name, number, type, c.getLong(3)))
                 }
             }
         } catch (e: SecurityException) {

@@ -107,8 +107,9 @@ object PhoneData {
             val cols = arrayOf(Calls._ID, Calls.NUMBER, Calls.CACHED_NAME, Calls.TYPE, Calls.DATE, Calls.DURATION, Calls.IS_READ)
             ctx.contentResolver.query(Calls.CONTENT_URI, cols, null, null, "${Calls.DATE} DESC")?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
+                    val number = c.getString(1).orEmpty()
                     out += CallEntry(
-                        c.getLong(0), c.getString(1).orEmpty(), c.getString(2).orEmpty(),
+                        c.getLong(0), number, c.getString(2).orEmpty().ifEmpty { CarrierNames.get(ctx, number) },
                         c.getInt(3), c.getLong(4), c.getLong(5), c.getInt(6) == 0 && c.getInt(3) == MISSED,
                     )
                 }
@@ -174,6 +175,8 @@ object PhoneData {
 
     /** Contacts that fit the digits typed so far: by number, or by name spelled on the keypad. Names that start with it come first. */
     fun suggest(book: PhoneBook, typed: String, limit: Int = 3): List<Contact> {
+        // *123# and the like are codes for the network, not part of anyone's number.
+        if (typed.any { it == '*' || it == '#' }) return emptyList()
         val d = typed.filter { it.isDigit() }
         if (d.isEmpty()) return emptyList()
         val hits = book.contacts.mapNotNull { c ->

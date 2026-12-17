@@ -65,6 +65,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
         "voicemail" -> { VoicemailPage(state, book) { page = "" }; return }
         "declines" -> { DeclinesPage(state) { page = "" }; return }
         "trash" -> { ContactTrashPage(state, onChanged) { page = "" }; return }
+        "recordings" -> { RecordingsPage(state) { page = "" }; return }
     }
     // Reading these makes the page redraw when a permission is answered.
     val contacts = state.contactsGranted
@@ -77,7 +78,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
     @Composable fun perm(title: String, sub: String, glyph: String, i: Int, on: Boolean, p: String) =
         ListRow(title, sub, glyph, t[i % t.size], onClick = if (on) null else ({ state.request(p) }),
             trailing = { if (on) BasicText("ALLOWED", style = monoStyle(pal.onGround, 11, bold = true)) else Pill("ALLOW", t[0], pal.ink, height = 32) { state.request(p) } })
-    AppPage(title = "Settings", sub = if (seg == 0) "Phone" else "Messages", onBack = onBack) {
+    AppPage(title = "Settings", sub = "", onBack = onBack) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SegmentSwitch(listOf("PHONE", "MESSAGES"), seg) { seg = it }
             if (seg == 1) { MessagesSettings(state, msgs); return@Column }
@@ -94,6 +95,18 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                 Dropdown(listOf("first" to "FIRST NAME", "last" to "LAST NAME"), prefs.phoneSort, "Sort contacts by") { prefs.phoneSort = it }
                 Dropdown(listOf("right" to "RIGHT", "left" to "LEFT"), prefs.sliderSide, "Scroll handle side") { prefs.sliderSide = it }
                 SwitchRow("Group repeated calls", "One line for the same number in a day", prefs.phoneGroup) { prefs.phoneGroup = it }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 36) {
+                // Android 16 and Samsung's One UI 8 show an ongoing call in the status bar and the Now Bar only if the person allows it for the app.
+                val live = remember(roleTick, page) { try { ctx.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications() } catch (e: Exception) { false } }
+                Group("ONGOING CALL") {
+                    ListRow(
+                        "Show call in status bar", if (live) "The running call shows in the status bar and Now Bar" else "Allow Live notifications for Koma to show it",
+                        "phone", t[1 % t.size],
+                        onClick = { try { ctx.startActivity(Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { Toast.makeText(ctx, "Open Koma's notification settings and turn on Live notifications", Toast.LENGTH_LONG).show() } },
+                        trailing = { if (live) BasicText("ALLOWED", style = monoStyle(pal.onGround, 11, bold = true)) else Pill("ALLOW", t[0], pal.ink, height = 32) { try { ctx.startActivity(Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { } } },
+                    )
+                }
             }
             Group("CALL SCREEN") {
                 Dropdown(
@@ -128,6 +141,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                 ListRow("Voicemail", "Call your mailbox or play messages", "mic", t[3 % t.size], onClick = { page = "voicemail" })
             }
             Group("YOUR DATA") {
+                ListRow("Call recordings", "Calls recorded in Koma", "mic", t[2 % t.size], onClick = { page = "recordings" })
                 ListRow("Deleted contacts", "Kept for 30 days, then gone for good", "trash", t[3 % t.size], onClick = { page = "trash" })
                 ListRow("Clear call history", "Remove every call from Recents", "clock", t[4 % t.size], onClick = { clearAsk = true })
             }
@@ -171,7 +185,7 @@ private fun DeclinesPage(state: HomeState, onBack: () -> Unit) {
     val pal = state.palette
     val list = remember { mutableStateListOf<String>().apply { addAll(PhoneLogic.decodeDeclines(state.prefs.callDeclines)) } }
     fun save() { state.prefs.callDeclines = PhoneLogic.encodeDeclines(list.toList()) }
-    AppPage(title = "Quick decline", sub = "Phone", onBack = onBack) {
+    AppPage(title = "Quick decline", sub = "", onBack = onBack) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Group("MESSAGES", "Shown on the call screen under Message when a call rings.") {
                 list.forEachIndexed { i, msg ->
@@ -197,8 +211,8 @@ private fun ContactTrashPage(state: HomeState, onChanged: () -> Unit, onBack: ()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     val items = remember(tick) { ContactTrash.list(ctx) }
-    AppPage(title = "Trash", sub = "Contacts", onBack = onBack, actions = {
-        if (items.isNotEmpty()) Pill("EMPTY", pal.tiles[0], pal.ink, height = 36) { ContactTrash.empty(ctx); tick++ }
+    AppPage(title = "Trash", sub = "", onBack = onBack, actions = {
+        if (items.isNotEmpty()) Pill("EMPTY", pal.tiles[0], pal.ink, height = 36) { state.confirm("Empty the trash?", "Every contact in it is deleted for good and cannot be brought back.") { ContactTrash.empty(ctx); tick++ } }
     }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (items.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
@@ -219,7 +233,7 @@ private fun ContactTrashPage(state: HomeState, onChanged: () -> Unit, onBack: ()
                             if (ok) { tick++; onChanged() }
                         }
                     }
-                    Box(Modifier.padding(start = 6.dp).clip(KomaPill).clickable { ContactTrash.remove(ctx, item.id); tick++ }.padding(8.dp)) { Glyph("trash", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f) }
+                    Box(Modifier.padding(start = 6.dp).clip(KomaPill).clickable { state.confirm("Delete ${item.name} for good?", "It cannot be brought back.") { ContactTrash.remove(ctx, item.id); tick++ } }.padding(8.dp)) { Glyph("trash", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f) }
                 }
             }
         }

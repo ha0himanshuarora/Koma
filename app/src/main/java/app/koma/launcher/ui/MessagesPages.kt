@@ -54,11 +54,11 @@ internal fun StarredPage(state: HomeState, ms: MessagesState) {
         }
     }
     PageFrame {
-        PageBar("Starred", "Messages you marked", onBack = { ms.page = null })
+        PageBar("Starred", onBack = { ms.page = null })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (list.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { BasicText("Nothing starred yet", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 15)) }
             list.forEach { f ->
-                Column(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor(0.08f)).clickable { ms.page = null; ms.chat = Chat(f.m.threadId, SmsStore.threadAddresses(ctx, f.m.threadId).ifEmpty { listOf(f.m.address) }) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor(0.08f)).clickable { ms.page = null; ms.chat = Chat(f.m.threadId, SmsStore.threadAddresses(ctx, f.m.threadId).ifEmpty { listOf(f.m.address) }, focus = f.m.key) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row {
                         BasicText(f.title, style = bodyStyle(pal.onGround, 15, medium = true), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         BasicText(listStamp(f.m.date), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10))
@@ -85,10 +85,12 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
     }
     fun days(at: Long) = (30 - ((System.currentTimeMillis() - at) / 86_400_000L).toInt()).coerceAtLeast(0)
     PageFrame {
-        PageBar("Trash", "Kept for 30 days", onBack = { ms.page = null }) {
+        PageBar("Trash", onBack = { ms.page = null }) {
             if (threads.isNotEmpty() || keys.isNotEmpty()) Pill("EMPTY", pal.tiles[0], pal.ink, height = 36) {
-                SmsStore.deleteThreads(ctx, threads.keys); keys.keys.forEach { SmsStore.deleteMessage(ctx, it) }
-                SmsMeta.restoreThreads(ctx, threads.keys); SmsMeta.restoreMessages(ctx, keys.keys); tick++; ms.reload()
+                state.confirm("Empty the trash?", "Everything in it is deleted for good and cannot be brought back.") {
+                    SmsStore.deleteThreads(ctx, threads.keys); keys.keys.forEach { SmsStore.deleteMessage(ctx, it) }
+                    SmsMeta.restoreThreads(ctx, threads.keys); SmsMeta.restoreMessages(ctx, keys.keys); tick++; ms.reload()
+                }
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -101,7 +103,9 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
                     }
                     Pill("RESTORE", pal.tiles[0], pal.ink, height = 32) { SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() }
                     Spacer(Modifier.width(6.dp))
-                    TrashButton { SmsStore.deleteThreads(ctx, listOf(id)); SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() }
+                    TrashButton {
+                        state.confirm("Delete this conversation for good?", "It cannot be brought back.") { SmsStore.deleteThreads(ctx, listOf(id)); SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() }
+                    }
                 }
             }
             msgs.forEach { f ->
@@ -112,7 +116,9 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
                     }
                     Pill("RESTORE", pal.tiles[0], pal.ink, height = 32) { SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() }
                     Spacer(Modifier.width(6.dp))
-                    TrashButton { SmsStore.deleteMessage(ctx, f.m.key); SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() }
+                    TrashButton {
+                        state.confirm("Delete this message for good?", "It cannot be brought back.") { SmsStore.deleteMessage(ctx, f.m.key); SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() }
+                    }
                 }
             }
         }
@@ -126,7 +132,7 @@ internal fun ScheduledPage(state: HomeState, ms: MessagesState) {
     var tick by remember { mutableIntStateOf(0) }
     val list = remember(tick) { SmsMeta.scheduled(ctx).sortedBy { it.at } }
     PageFrame {
-        PageBar("Scheduled", "Waiting to be sent", onBack = { ms.page = null })
+        PageBar("Scheduled", onBack = { ms.page = null })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (list.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { BasicText("No scheduled messages", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 15)) }
             list.forEach { s ->

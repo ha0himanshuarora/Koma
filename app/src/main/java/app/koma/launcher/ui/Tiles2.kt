@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +64,7 @@ import app.koma.launcher.data.AppLimits
 import app.koma.launcher.data.FocusEngine
 import app.koma.launcher.data.Bags
 import app.koma.launcher.data.CallRow
+import app.koma.launcher.data.ContactPhotos
 import app.koma.launcher.data.Device
 import app.koma.launcher.data.IconCache
 import app.koma.launcher.data.Person
@@ -137,12 +139,24 @@ fun SearchTile(
 
 // ---- people ------------------------------------------------------------------------------------
 
+/** A person on a tile: their photo, or their first letter on the tile's ink colour. */
 @Composable
-private fun Avatar(name: String, size: Dp, bg: Color, fg: Color, onClick: () -> Unit) {
+private fun Avatar(name: String, photo: String?, size: Dp, bg: Color, fg: Color, onClick: (() -> Unit)? = null) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current.density
+    val px = (size.value * density).toInt().coerceIn(64, 512)
+    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, photo, px) {
+        value = if (photo == null) null else withContext(Dispatchers.IO) { ContactPhotos.load(ctx, photo, px)?.asImageBitmap() }
+    }
     Box(
-        Modifier.size(size).clip(KomaPill).background(fg).clickable(onClick = onClick),
+        Modifier.size(size).clip(KomaCorner(size * 0.34f)).background(fg).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
-    ) { BasicText(name.firstOrNull()?.uppercase() ?: "?", style = display(( size.value * 0.42f).sp, bg.opaque(), 0.em)) }
+    ) {
+        val img = bmp
+        if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else if (name.any { it.isLetter() }) BasicText(name.first { it.isLetter() }.uppercase(), style = display((size.value * 0.42f).sp, bg.opaque(), 0.em))
+        else Glyph("phone", bg.opaque(), size * 0.44f, 2f)
+    }
 }
 
 @Composable
@@ -155,7 +169,8 @@ fun FavsTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean) {
     fun call(p: Person) {
         scope.launch {
             val n = withContext(Dispatchers.IO) { Device.phoneOf(ctx, p.id) }
-            if (n != null) PhoneLaunch.dial(ctx, n)
+            // A tap opens the keypad with the number typed in, ready to call, rather than ringing at once.
+            if (n != null) PhoneLaunch.open(ctx, "keypad", n)
         }
     }
     Box(Modifier.fillMaxSize().clip(TileShape).background(bg).padding(12.dp)) {
@@ -169,27 +184,36 @@ fun FavsTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean) {
                 BasicText("Star contacts to see them here", style = display(13.sp, ink, 0.em, 1.05f))
             }
             w == 1 -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
-                people.take(2).forEach { Avatar(it.name, 44.dp, bg, ink) { call(it) } }
+                people.take(2).forEach { p -> FavPerson(p, 40.dp, bg, ink) { call(p) } }
             }
-            h == 1 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val n = if (w >= 4) 6 else 3
-                people.take(n).forEach { Avatar(it.name, 44.dp, bg, ink) { call(it) } }
-                if (people.size > n) BasicText("+${people.size - n}", style = label(ink, 11.sp, bold = true))
+            h == 1 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                val n = if (w >= 4) 5 else 3
+                people.take(n).forEach { p -> FavPerson(p, 36.dp, bg, ink, Modifier.weight(1f)) { call(p) } }
             }
-            else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BasicText("FAVOURITES", style = label(ink, 10.sp))
-                people.take(4).chunked(2).forEach { rowPeople ->
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rowPeople.forEach { p ->
-                            Column(Modifier.weight(1f).clickable { call(p) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Avatar(p.name, 40.dp, bg, ink) { call(p) }
-                                BasicText(p.name.substringBefore(' '), style = label(ink, 9.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+            else -> {
+                // As many people as fit: three across on a wide tile, two on a narrow one.
+                val cols = if (w >= 3) 3 else 2
+                val rows = if (h >= 3) 3 else 2
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BasicText("FAVOURITES", style = label(ink, 10.sp))
+                    people.take(cols * rows).chunked(cols).forEach { rowPeople ->
+                        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            rowPeople.forEach { p -> FavPerson(p, 44.dp, bg, ink, Modifier.weight(1f)) { call(p) } }
+                            repeat(cols - rowPeople.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** A favourite: picture and first name, tap to call. */
+@Composable
+private fun FavPerson(p: Person, size: Dp, bg: Color, ink: Color, modifier: Modifier = Modifier, onCall: () -> Unit) {
+    Column(modifier.clip(KomaCorner(14.dp)).clickable(onClick = onCall).padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Avatar(p.name, p.photo, size, bg, ink)
+        BasicText(p.name.substringBefore(' '), style = label(ink, 9.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -212,19 +236,17 @@ fun CallsTile(w: Int, h: Int, bg: Color, ink: Color, granted: Boolean) {
             val d = Instant.ofEpochMilli(r.date).atZone(zone)
             val whenText = if (d.toLocalDate() == LocalDate.now()) d.format(DateTimeFormatter.ofPattern(TimeFmt.pattern())) else d.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).uppercase()
             val kind = when (r.type) { 3 -> "MISSED"; 2 -> "OUT"; 5 -> "DECLINED"; else -> "IN" }
+            val more = if (r.count > 1) " ×${r.count}" else ""
             Row(
-                Modifier.fillMaxWidth().clickable { if (r.number.isNotEmpty()) PhoneLaunch.dial(ctx, r.number) },
+                Modifier.fillMaxWidth().clip(KomaCorner(12.dp)).clickable { if (r.number.isNotEmpty()) PhoneLaunch.dial(ctx, r.number) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(Modifier.size(30.dp).clip(KomaPill).background(ink), contentAlignment = Alignment.Center) {
-                    BasicText(r.name.firstOrNull()?.uppercase() ?: "?", style = display(13.sp, bg.opaque(), 0.em))
-                }
+                Avatar(r.name, null, 32.dp, bg, ink)
                 Column(Modifier.weight(1f)) {
                     BasicText(r.name, style = display(13.sp, ink, 0.em, 1.05f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    BasicText("$kind $whenText", style = label(ink, 9.sp), maxLines = 1)
+                    BasicText("$kind$more · $whenText", style = label(ink, 9.sp, bold = r.type == 3), maxLines = 1)
                 }
-                if (r.type == 3) BasicText("!", style = display(16.sp, ink, 0.em))
             }
         }
     }

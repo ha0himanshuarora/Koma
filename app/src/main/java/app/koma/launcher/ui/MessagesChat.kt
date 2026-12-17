@@ -105,6 +105,7 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
         if (thread >= 0 && msgs.any { !it.read && !it.mine }) withContext(Dispatchers.IO) { SmsStore.markRead(ctx, thread); SmsNotes.cancel(ctx, thread) }
     }
     var menu by remember { mutableStateOf<SmsMsg?>(null) }
+    var spot by remember(thread) { mutableStateOf(open.focus) }
     var viewing by remember { mutableStateOf<String?>(null) }
     var draft by remember(thread) { mutableStateOf(open.draft) }
     val group = to.size > 1
@@ -129,9 +130,22 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                     return@PageBar
                 }
                 if (!group && to.isNotEmpty() && reachable) CircleBtn("phone") { PhoneLaunch.dial(ctx, to[0]) }
-                if (thread >= 0) CircleBtn("trash") { SmsMeta.trashThreads(ctx, listOf(thread)); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.chat = null; ms.reload() }
+                if (thread >= 0) CircleBtn("trash") {
+                    state.confirm("Delete this conversation?", "It goes to the trash in Messages for 30 days, then is gone for good.") {
+                        SmsMeta.trashThreads(ctx, listOf(thread)); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.chat = null; ms.reload()
+                    }
+                }
             }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            // Opened from Starred: scroll to that message and outline it for a moment.
+            LaunchedEffect(shown.size) {
+                val key = spot ?: return@LaunchedEffect
+                val at = shown.asReversed().indexOfFirst { it.key == key }
+                if (at < 0) return@LaunchedEffect
+                listState.scrollToItem(at)
+                kotlinx.coroutines.delay(2200)
+                spot = null
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
                 val rev = shown.asReversed()
@@ -143,7 +157,7 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                             BasicText(SmsLogic.dayLabel(m.date).uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.5f), 10, bold = true))
                         }
                         Bubble(
-                            state, m, group, m.key in starred, previews, m.key in picked,
+                            state, m, group, m.key in starred, previews, m.key in picked || m.key == spot,
                             onLong = { if (m.key !in picked) picked.add(m.key) },
                             onTap = { if (picked.isNotEmpty()) { if (m.key in picked) picked.remove(m.key) else picked.add(m.key) } else if (m.failed) menu = m },
                             onImage = { viewing = it },
@@ -169,7 +183,9 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                             try { ctx.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                             picked.clear()
                         },
-                        Triple("trash", "Delete") { SmsMeta.trashMessages(ctx, keys); picked.clear(); ms.reload() },
+                        Triple("trash", "Delete") {
+                            state.confirm(if (keys.size == 1) "Delete this message?" else "Delete ${keys.size} messages?", "Deleted messages go to the trash in Messages for 30 days, then are gone for good.") { SmsMeta.trashMessages(ctx, keys); picked.clear(); ms.reload() }
+                        },
                     ))
                 } else if (!reachable) Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(KomaCorner(20.dp)).background(surfaceColor(0.1f)).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
                     BasicText("This sender does not accept replies", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 11, bold = true))
@@ -199,7 +215,10 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                     if (m.mms) Toast.makeText(ctx, "Pick the picture again to resend", Toast.LENGTH_SHORT).show() else SmsStore.sendText(ctx, to, m.body)
                     ms.reload()
                 })
-                ListRow("Delete", glyph = "trash", tint = pal.tiles[1 % pal.tiles.size], onClick = { SmsMeta.trashMessages(ctx, listOf(m.key)); menu = null; ms.reload() })
+                ListRow("Delete", glyph = "trash", tint = pal.tiles[1 % pal.tiles.size], onClick = {
+                    menu = null
+                    state.confirm("Delete this message?", "It goes to the trash in Messages for 30 days, then is gone for good.") { SmsMeta.trashMessages(ctx, listOf(m.key)); ms.reload() }
+                })
             }
         }
     }

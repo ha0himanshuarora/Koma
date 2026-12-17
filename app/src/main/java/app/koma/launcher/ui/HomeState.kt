@@ -261,6 +261,9 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
 
     /** Set while a strict session waits for the person to confirm the warning. */
     var strictAsk by mutableStateOf<(() -> Unit)?>(null)
+    /** A question waiting for a yes before something is deleted; shown over the whole window by [HomeScreen]. */
+    var confirmAsk by mutableStateOf<ConfirmAsk?>(null)
+    fun confirm(title: String, text: String, action: String = "DELETE", onYes: () -> Unit) { confirmAsk = ConfirmAsk(title, text, action, onYes) }
     private var endedByHand = false
     private var focusTabAfterDone = false
     var focusPlans by mutableStateOf<List<FocusPlan>>(emptyList())
@@ -1448,3 +1451,6 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
 
 /** A look reduced to what a small preview card needs. */
 class LookPreview(val tiles: List<Tile>, val pal: Palette, val wall: androidx.compose.ui.graphics.ImageBitmap?, val cols: Int, val rows: Int, val glass: Boolean)
+
+/** What [HomeState.confirm] asks and what it runs on yes. */
+class ConfirmAsk(val title: String, val text: String, val action: String, val onYes: () -> Unit)

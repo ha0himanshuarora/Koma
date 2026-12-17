@@ -89,6 +89,7 @@ import app.koma.launcher.data.Ended
 import app.koma.launcher.data.Blocking
 import app.koma.launcher.data.CallMeta
 import app.koma.launcher.data.CallPrefs
+import app.koma.launcher.data.CallRecorder
 import kotlinx.coroutines.delay
 
 private val Decline = Color(0xFFE5484D)
@@ -243,6 +244,18 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
     fun withCamera(go: () -> Unit) { if (cameraGranted) go() else { afterCamera = go; cameraAsk.launch(Manifest.permission.CAMERA) } }
     LaunchedEffect(video, state, cameraGranted) { if (video && state == Call.STATE_ACTIVE && !cameraGranted) cameraAsk.launch(Manifest.permission.CAMERA) }
 
+    // Recording goes through the microphone, so it asks for that once.
+    var micGranted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    fun startRec() {
+        if (!CallRecorder.start(ctx, m?.title ?: "Call")) android.widget.Toast.makeText(ctx, "Could not start recording", android.widget.Toast.LENGTH_SHORT).show()
+        else if (!speaker) android.widget.Toast.makeText(ctx, "Turn on Speaker so the other person is recorded too", android.widget.Toast.LENGTH_LONG).show()
+    }
+    val micAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> micGranted = ok; if (ok) startRec() }
+    val recOn = CallRecorder.recording.value
+    val recSecs by produceState(0L, recOn) {
+        while (recOn) { value = (System.currentTimeMillis() - CallRecorder.since.longValue) / 1000L; delay(1000L) }
+    }
+
     val canMerge = others.isNotEmpty()
     val simTitle = remember(call) { PhoneSims.titleOf(ctx, call.details.accountHandle) }
     val stateText = when (state) {
@@ -290,6 +303,13 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
         }
         val controls: @Composable (Modifier) -> Unit = { mod ->
             Column(mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (recOn) Row(
+                    Modifier.align(Alignment.CenterHorizontally).clip(KomaCorner(12.dp)).background(Decline.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.size(8.dp).clip(KomaCorner(3.dp)).background(Decline))
+                    BasicText("RECORDING  " + clock(recSecs), style = monoStyle(fg, 11, bold = true))
+                }
                 if (others.isNotEmpty()) others.forEach { o ->
                     val om = CallCenter.meta[o]
                     Row(
@@ -376,6 +396,10 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
                             repeat(3 - rowBtns.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
+                    // Recording sits under the grid as one slim bar, so the six buttons keep their even 3 by 2 shape.
+                    if (state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING) Pill(
+                        if (recOn) "STOP RECORDING" else "RECORD CALL", if (recOn) Decline else tone, if (recOn) Color.White else fg, Modifier.fillMaxWidth(), height = 46,
+                    ) { if (recOn) CallRecorder.stop() else if (micGranted) startRec() else micAsk.launch(Manifest.permission.RECORD_AUDIO) }
                     EndControl(layout, fg) { call.disconnect() }
                 }
             }

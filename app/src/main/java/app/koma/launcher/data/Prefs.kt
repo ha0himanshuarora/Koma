@@ -200,6 +200,8 @@ class Prefs(sp: SharedPreferences) {
     var callBlockPrivate by Pref(sp, "call_block_private", false)
     /** Reject calls from numbers that are not in the contacts. */
     var callBlockUnknown by Pref(sp, "call_block_unknown", false)
+    /** Reject calls the network itself marks as spam (a name like "Spam Alert"). */
+    var callBlockSpam by Pref(sp, "call_block_spam", true)
     /** The quick decline messages, one per line. Empty means the built-in ones. */
     var callDeclines by Pref(sp, "call_declines", "")
     /** The "make Koma your Phone app" card on Recents was closed. */

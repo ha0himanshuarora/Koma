@@ -139,7 +139,7 @@ fun ContactEditor(
         Box(Modifier.clip(KomaPill).clickable { onClick() }.padding(6.dp)) { Glyph("close", pal.onGround.copy(alpha = 0.55f), 18.dp, 2f) }
     }
 
-    AppPage(title = title, sub = "Contact", onBack = { back() }, actions = { CircleBtn("check", accent = true) { save() } }) {
+    AppPage(title = title, sub = "", onBack = { back() }, actions = { CircleBtn("check", accent = true) { save() } }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(104.dp).clickable { onPickPhoto() }, contentAlignment = Alignment.Center) {

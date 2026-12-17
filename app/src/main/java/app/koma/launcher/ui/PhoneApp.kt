@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.AnimatedVisibility
@@ -27,6 +28,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -56,6 +60,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -321,7 +326,7 @@ fun PhoneApp(state: HomeState) {
                 onNewGroup = { t, acc -> ContactStore.createGroup(ctx, t, acc) },
                 onClose = { editor = null; editorPhoto = null },
                 onSave = { saveEditor(ed, it) },
-                onDelete = ed.contactId?.let { id -> { deleteContact(id) } },
+                onDelete = ed.contactId?.let { id -> { state.confirm("Delete ${ed.name.ifBlank { "this contact" }}?", "Deleted contacts go to the trash in Phone settings for 30 days, then are gone for good.") { deleteContact(id) } } },
             )
             if (toCrop != null) PhotoCrop(toCrop, pal, onCancel = { cropBmp = null }) { square ->
                 cropBmp = null
@@ -364,7 +369,7 @@ fun PhoneApp(state: HomeState) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     AppPage(
         title = "Phone",
-        sub = when (tab) { 0 -> if (picked.isNotEmpty()) "${picked.size} selected" else "Recents"; 1 -> if (picked.isNotEmpty()) "${picked.size} selected" else "Contacts"; 2 -> "Keypad"; else -> if (msgs.selecting) "${msgs.selected.size} selected" else "Messages" },
+        sub = if (tab == 3) (if (msgs.selecting) "${msgs.selected.size} selected" else "") else if (picked.isNotEmpty()) "${picked.size} selected" else "",
         onBack = { if (picked.isNotEmpty()) picked.clear() else if (!(tab == 3 && msgs.back())) state.exitApp() },
         actions = {
             if ((tab == 0 || tab == 1) && picked.isEmpty()) CircleBtn("search", accent = searching || query.isNotEmpty()) { if (searching || query.isNotEmpty()) { searching = false; query = "" } else searching = true }
@@ -397,7 +402,7 @@ fun PhoneApp(state: HomeState) {
         }
         if (snap == null) return@AppPage
         if (tab == 2) {
-            Dialer(snap.book, typed, { typed = it }, pal, onCall = { place(it) }, onVideo = { place(it, true) }, onAdd = { addMenu = it })
+            Dialer(snap.book, typed, { typed = it }, pal, rightHand = state.prefs.sliderSide == "right", onCall = { place(it) }, onVideo = { place(it, true) }, onAdd = { addMenu = it })
             return@AppPage
         }
         val q = query.trim()
@@ -486,7 +491,17 @@ fun PhoneApp(state: HomeState) {
             }
             acts += Triple("block", "Block") { blockNumbers(pickedRows.flatMap { it.numbers() }) }
             acts += Triple("trash", "Delete") {
-                if (tab == 0) deleteCalls(pickedRows.filterIsInstance<CallEntryRow>()) else deleteContacts(pickedRows.filterIsInstance<PersonEntry>().map { it.contact })
+                if (tab == 0) {
+                    val calls = pickedRows.filterIsInstance<CallEntryRow>()
+                    val n = calls.sumOf { it.group.ids.size }
+                    state.confirm(if (n == 1) "Delete this call?" else "Delete $n calls?", "Deleted calls are removed from this phone's call log and cannot be brought back.") { deleteCalls(calls) }
+                } else {
+                    val people = pickedRows.filterIsInstance<PersonEntry>().map { it.contact }
+                    state.confirm(
+                        if (people.size == 1) "Delete ${people[0].name}?" else "Delete ${people.size} contacts?",
+                        "Deleted contacts go to the trash in Phone settings for 30 days, then are gone for good.",
+                    ) { deleteContacts(people) }
+                }
             }
             ActionPill(acts, Modifier.align(Alignment.BottomCenter))
         }
@@ -612,7 +627,10 @@ fun Avatar(name: String, photo: String?, size: Dp, photoFull: String? = null) {
     }
 }
 
-private class EntryInfo(val name: String, val number: String, val sub: String, val time: String?, val tag: String?, val numbers: List<String>, val contact: Contact?)
+/** Missed calls are named in red, as on any phone. */
+private val MissedRed = Color(0xFFE5484D)
+
+private class EntryInfo(val name: String, val number: String, val sub: String, val time: String?, val missed: Boolean, val numbers: List<String>, val contact: Contact?)
 
 private fun entryInfo(e: Entry): EntryInfo = when (e) {
     is CallEntryRow -> {
@@ -625,11 +643,11 @@ private fun entryInfo(e: Entry): EntryInfo = when (e) {
         }
         EntryInfo(
             e.contact?.name ?: g.name.ifEmpty { g.number.ifEmpty { "Private number" } }, g.number, sub, time,
-            if (g.type == PhoneData.MISSED) (if (g.unread) "NEW" else "MISSED") else null,
+            g.type == PhoneData.MISSED,
             e.contact?.numbers ?: listOfNotNull(g.number.ifBlank { null }), e.contact,
         )
     }
-    is PersonEntry -> EntryInfo(e.contact.name, e.contact.numbers.firstOrNull().orEmpty(), e.contact.numbers.firstOrNull().orEmpty() + if (e.contact.numbers.size > 1) " · +${e.contact.numbers.size - 1}" else "", null, null, e.contact.numbers, e.contact)
+    is PersonEntry -> EntryInfo(e.contact.name, e.contact.numbers.firstOrNull().orEmpty(), e.contact.numbers.firstOrNull().orEmpty() + if (e.contact.numbers.size > 1) " · +${e.contact.numbers.size - 1}" else "", null, false, e.contact.numbers, e.contact)
 }
 
 /** One card holding a run of rows. Tapping a row opens it out to show what can be done: call, message, video, details. */
@@ -664,10 +682,7 @@ private fun SectionCard(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            BasicText(info.name, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (info.tag != null) Box(Modifier.padding(start = 6.dp).clip(KomaCorner(6.dp)).background(pal.tiles[0]).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                BasicText(info.tag, style = monoStyle(pal.ink, 8, bold = true), maxLines = 1)
-                            }
+                            BasicText(info.name, style = bodyStyle(if (info.missed) MissedRed else pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         }
                         BasicText(info.sub, style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 12), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (e is CallEntryRow && info.number.isNotBlank()) AnimatedVisibility(open, enter = expandVertically(tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(200, 60)), exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(100))) {
@@ -805,55 +820,107 @@ private fun RowScope.EntryAction(glyph: String, label: String, pal: Palette, pri
 }
 
 
-/** The keypad: the number so far, contacts that fit it, twelve keys, and the call button. */
+/**
+ * The keypad: the number so far, contacts that fit it, twelve keys, and the call button. The first press of call fills in the best match's
+ * number when it differs from what was typed; the next one rings. Swiping up on the suggestions stretches them over the keys' place, with a
+ * button on the [rightHand] or left side to bring the keys back.
+ */
 @Composable
-private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pal: Palette, onCall: (String) -> Unit, onVideo: (String) -> Unit, onAdd: (String) -> Unit) {
+private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pal: Palette, rightHand: Boolean, onCall: (String) -> Unit, onVideo: (String) -> Unit, onAdd: (String) -> Unit) {
     val land = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     val keyH = if (land) 40.dp else 66.dp
-    val hits = remember(book, typed) { PhoneData.suggest(book, typed) }
-    Column(Modifier.fillMaxSize().padding(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (hits.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(KomaCorner(22.dp)).background(surfaceColor())) {
-                hits.forEachIndexed { i, c ->
-                    val number = remember(c, typed) { matchedNumber(c, typed) }
-                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(pal.onGround.copy(alpha = 0.08f)))
-                    Row(Modifier.fillMaxWidth().clickable { onTyped(number) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(c.name, c.photo, 36.dp, c.photoFull)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            BasicText(c.name, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicText(remember(number, typed) { highlightDigits(number, typed, pal.tiles[0]) }, style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 12), maxLines = 1)
+    val all = remember(book, typed) { PhoneData.suggest(book, typed, 60) }
+    var full by remember { mutableStateOf(false) }
+    LaunchedEffect(all.isEmpty()) { if (all.isEmpty()) full = false }
+    val top = all.firstOrNull()
+    val topNumber = top?.let { matchedNumber(it, typed) }.orEmpty()
+    // The best match is filled in first; once the display already shows its number (or nothing fits), call rings.
+    val fill = top != null && topNumber.isNotEmpty() && topNumber.filter { it.isDigit() } != typed.filter { it.isDigit() }
+    fun go(video: Boolean) { if (fill) onTyped(topNumber) else if (video) onVideo(typed) else onCall(typed) }
+    BackHandler(enabled = full) { full = false }
+    val spec = tween<Float>(280, easing = FastOutSlowInEasing)
+    val listPad by animateDpAsState(if (full) 76.dp else 0.dp, tween(280, easing = FastOutSlowInEasing), label = "dialListPad")
+    Box(Modifier.fillMaxSize().padding(top = LocalHeaderInset.current, bottom = LocalFooterInset.current)) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+                AnimatedVisibility(full, enter = fadeIn(spec) + expandVertically(tween(280, easing = FastOutSlowInEasing)), exit = fadeOut(spec) + shrinkVertically(tween(280, easing = FastOutSlowInEasing))) {
+                    BasicText("${all.size} ${if (all.size == 1) "MATCH" else "MATCHES"} FOR $typed", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true), modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp, bottom = 8.dp))
+                }
+                // The same rows in both states; the card only grows, and the rest of the list is there once it has.
+                if (all.isNotEmpty()) {
+                    val shown = if (full) all else all.take(3)
+                    Box(
+                        Modifier.fillMaxWidth().then(if (full) Modifier.weight(1f) else Modifier).animateContentSize(tween(280, easing = FastOutSlowInEasing))
+                            .clip(KomaCorner(22.dp)).background(surfaceColor())
+                            .pointerInput(full) {
+                                if (full) return@pointerInput
+                                var dy = 0f
+                                detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (dy < -50f) full = true }, onVerticalDrag = { _, d -> dy += d })
+                            },
+                    ) {
+                        LazyColumn(Modifier.fillMaxWidth(), userScrollEnabled = full, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = listPad)) {
+                            itemsIndexed(shown, key = { _, c -> c.id }) { i, c ->
+                                val number = remember(c, typed) { matchedNumber(c, typed) }
+                                SuggestRow(c, number, typed, pal, divider = i > 0, onPick = { onTyped(number); full = false }, onCall = { onCall(number) })
+                            }
                         }
-                        Glyph("phone", pal.onGround.copy(alpha = 0.4f), 18.dp, 1.8f)
+                    }
+                }
+                AnimatedVisibility(!full, enter = fadeIn(spec) + expandVertically(tween(280, easing = FastOutSlowInEasing)), exit = fadeOut(spec) + shrinkVertically(tween(280, easing = FastOutSlowInEasing))) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 10.dp)) {
+                        if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true), modifier = Modifier.padding(bottom = 6.dp))
+                        else {
+                            BasicText(typed, style = dispStyle(pal.onGround, if (typed.length > 13) 26 else 36), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+                            if (!fill) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 32) { onAdd(typed) }
+                        }
                     }
                 }
             }
-            if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true), modifier = Modifier.padding(bottom = 14.dp))
-            else {
-                BasicText(typed, style = dispStyle(pal.onGround, if (typed.length > 13) 26 else 36), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
-                Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 32) { onAdd(typed) }
-                Spacer(Modifier.height(10.dp))
+            AnimatedVisibility(!full, enter = fadeIn(spec) + expandVertically(tween(280, easing = FastOutSlowInEasing), expandFrom = Alignment.Top), exit = fadeOut(spec) + shrinkVertically(tween(280, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KeyPad(keyHeight = keyH, ink = pal.onGround, tile = surfaceColor(0.08f), accent = pal.tiles[0], showLetters = !land, onLongZero = { onTyped("$typed+") }) { onTyped(typed + it) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).height(keyH).clip(KomaPill).clickable { go(true) }, contentAlignment = Alignment.Center) {
+                            Glyph("vcam", pal.onGround.copy(alpha = 0.75f), 26.dp, 1.8f)
+                        }
+                        Row(
+                            Modifier.weight(2f).height(keyH).clip(KomaPill).background(pal.tiles[0]).clickable { go(false) },
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Glyph("phone", pal.ink, 22.dp, 2f)
+                            Spacer(Modifier.width(8.dp))
+                            BasicText("CALL", style = monoStyle(pal.ink, 12, bold = true))
+                        }
+                        Box(
+                            Modifier.weight(1f).height(keyH).clip(KomaPill)
+                                .pointerInput(typed) { detectTapGestures(onTap = { onTyped(typed.dropLast(1)) }, onLongPress = { onTyped("") }) },
+                            contentAlignment = Alignment.Center,
+                        ) { if (typed.isNotEmpty()) Glyph("backspace", pal.onGround.copy(alpha = 0.7f), 26.dp, 1.8f) }
+                    }
+                }
             }
         }
-        KeyPad(keyHeight = keyH, ink = pal.onGround, tile = surfaceColor(0.08f), accent = pal.tiles[0], showLetters = !land, onLongZero = { onTyped("$typed+") }) { onTyped(typed + it) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(keyH).clip(KomaPill).clickable { onVideo(typed) }, contentAlignment = Alignment.Center) {
-                Glyph("vcam", pal.onGround.copy(alpha = 0.75f), 26.dp, 1.8f)
-            }
-            Row(
-                Modifier.weight(2f).height(keyH).clip(KomaPill).background(pal.tiles[0]).clickable { onCall(typed) },
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Glyph("phone", pal.ink, 22.dp, 2f)
-                Spacer(Modifier.width(8.dp))
-                BasicText("CALL", style = monoStyle(pal.ink, 12, bold = true))
-            }
-            Box(
-                Modifier.weight(1f).height(keyH).clip(KomaPill)
-                    .pointerInput(typed) { detectTapGestures(onTap = { onTyped(typed.dropLast(1)) }, onLongPress = { onTyped("") }) },
-                contentAlignment = Alignment.Center,
-            ) { if (typed.isNotEmpty()) Glyph("backspace", pal.onGround.copy(alpha = 0.7f), 26.dp, 1.8f) }
+        AnimatedVisibility(
+            full, modifier = Modifier.align(if (rightHand) Alignment.BottomEnd else Alignment.BottomStart).padding(bottom = 8.dp),
+            enter = fadeIn(spec) + scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.6f), exit = fadeOut(spec) + scaleOut(tween(200), targetScale = 0.6f),
+        ) {
+            Box(Modifier.size(60.dp).clip(KomaCorner(20.dp)).background(pal.tiles[0]).clickable { full = false }, contentAlignment = Alignment.Center) { Glyph("keypad", pal.ink, 26.dp, 2f) }
         }
+    }
+}
+
+/** One contact that fits the digits typed: picture, name, the number with the matching digits lit, and a button that rings it. */
+@Composable
+private fun SuggestRow(c: Contact, number: String, typed: String, pal: Palette, divider: Boolean, onPick: () -> Unit, onCall: () -> Unit) {
+    if (divider) Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(pal.onGround.copy(alpha = 0.08f)))
+    Row(Modifier.fillMaxWidth().clickable(onClick = onPick).padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(c.name, c.photo, 36.dp, c.photoFull)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(c.name, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(remember(number, typed) { highlightDigits(number, typed, pal.tiles[0]) }, style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 12), maxLines = 1)
+        }
+        Box(Modifier.size(48.dp).clickable(onClick = onCall), contentAlignment = Alignment.Center) { Glyph("phone", pal.onGround.copy(alpha = 0.4f), 18.dp, 1.8f) }
     }
 }
 
@@ -894,7 +961,7 @@ private fun ContactDetail(
     fun open(intent: android.content.Intent) {
         try { ctx.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { Toast.makeText(ctx, "Nothing can open this", Toast.LENGTH_SHORT).show() }
     }
-    AppPage(title = c.name, sub = "Contact", onBack = onBack, floating = true) {
+    AppPage(title = c.name, sub = "", onBack = onBack, floating = true) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalHeaderInset.current, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Avatar(c.name, c.photo, 112.dp, c.photoFull)

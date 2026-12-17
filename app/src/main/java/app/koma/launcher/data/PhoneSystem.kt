@@ -129,6 +129,7 @@ object Voicemail {
 class CallPrefs(private val sp: SharedPreferences) {
     val blockPrivate: Boolean get() = sp.getBoolean("call_block_private", false)
     val blockUnknown: Boolean get() = sp.getBoolean("call_block_unknown", false)
+    val blockSpam: Boolean get() = sp.getBoolean("call_block_spam", true)
     val declines: List<String> get() = PhoneLogic.decodeDeclines(sp.getString("call_declines", "") ?: "")
     val layout: String get() = sp.getString("call_layout", "classic") ?: "classic"
     val accent: Int get() = sp.getInt("call_accent", -1)

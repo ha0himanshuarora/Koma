@@ -14,6 +14,7 @@ import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -69,7 +70,7 @@ object CallCenter {
 
     @Volatile var service: KomaInCallService? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val main = Handler(Looper.getMainLooper())
+    internal val main = Handler(Looper.getMainLooper())
 
     /** When a video call was asked for (the time), so that a call that comes up as voice only can say so. */
     @Volatile var videoAsked = 0L
@@ -157,10 +158,34 @@ object CallCenter {
 
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) { if (state == Call.STATE_RINGING) rang.add(call); checkVideoAsked(call); bump(); service?.let { refreshNotes(it.applicationContext) } }
-        override fun onDetailsChanged(call: Call, details: Call.Details) { checkVideoAsked(call); bump() }
+        override fun onDetailsChanged(call: Call, details: Call.Details) { checkVideoAsked(call); carrierNamed(call); bump() }
         override fun onVideoCallChanged(call: Call, videoCall: InCallService.VideoCall?) { videoCall?.let { watchVideo(call, it) }; bump() }
         override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: MutableList<Call>) { bump() }
         override fun onChildrenChanged(call: Call, children: MutableList<Call>) { bump() }
+    }
+
+    /** The name the network gave a call from a number that is not a contact, if any. */
+    private fun carrierName(call: Call): String {
+        val d = call.details
+        if (d.callerDisplayNamePresentation != TelecomManager.PRESENTATION_ALLOWED) return ""
+        val n = d.callerDisplayName?.trim().orEmpty()
+        return if (n.any { it.isLetter() }) n else ""
+    }
+
+    /** Saves a network-given name and shows it on the call when the number is not a contact. */
+    private fun carrierNamed(call: Call) {
+        val m = meta[call] ?: return
+        if (m.known || m.hidden) return
+        val n = carrierName(call)
+        if (n.isEmpty() || n == m.name) return
+        val ctx = service?.applicationContext ?: return
+        CarrierNames.save(ctx, m.number, n)
+        if (call.callState == Call.STATE_RINGING && CallPrefs.of(ctx).blockSpam && PhoneLogic.carrierSpam(n)) {
+            call.reject(false, null)
+            return
+        }
+        meta[call] = m.copy(name = n)
+        refreshNotes(ctx)
     }
 
     private class VideoWatcher(val call: Call) : InCallService.VideoCall.Callback() {
@@ -208,6 +233,7 @@ object CallCenter {
                     return@post
                 }
                 meta[call] = found
+                carrierNamed(call)
                 refreshNotes(ctx)
                 if (ringing && deviceIdle(ctx)) showScreen(ctx)
                 bump()
@@ -215,7 +241,7 @@ object CallCenter {
             if (!found.known && !found.hidden) {
                 val full = withStats(ctx, found)
                 main.post {
-                    if (call in calls) { meta[call] = full; bump() }
+                    if (call in calls) { meta[call] = full.copy(name = meta[call]?.name.orEmpty().ifEmpty { full.name }); bump() }
                 }
             }
         }
@@ -234,6 +260,7 @@ object CallCenter {
         // A call that rang and was never picked up (missed, declined, dropped by the caller) just ends: no page to say so.
         val incoming = rang.remove(call) || (Build.VERSION.SDK_INT >= 29 && call.details.callDirection == Call.Details.DIRECTION_INCOMING)
         val missed = incoming && connected <= 0
+        if (calls.isEmpty()) CallRecorder.stop()
         if (calls.isEmpty() && screenShown && !missed) {
             ended.value = Ended(m?.title.orEmpty(), secs, System.currentTimeMillis(), m?.number.orEmpty(), m?.known == true)
         }
@@ -263,6 +290,25 @@ object CallCenter {
 
     @Suppress("DEPRECATION")
     fun setRoute(route: Int) { service?.setAudioRoute(route) }
+
+    /** The sound output the call would move to next: phone, Bluetooth, headset, then speaker, going round; null when nothing else is available. */
+    @Suppress("DEPRECATION")
+    fun nextRoute(): Int? {
+        val a = audio.value ?: return null
+        val order = listOf(CallAudioState.ROUTE_EARPIECE, CallAudioState.ROUTE_BLUETOOTH, CallAudioState.ROUTE_WIRED_HEADSET, CallAudioState.ROUTE_SPEAKER)
+            .filter { (a.supportedRouteMask and it) != 0 }
+        if (order.size < 2) return null
+        val i = order.indexOf(a.route)
+        return order[(i + 1) % order.size]
+    }
+
+    @Suppress("DEPRECATION")
+    fun routeName(route: Int): String = when (route) {
+        CallAudioState.ROUTE_BLUETOOTH -> "Bluetooth"
+        CallAudioState.ROUTE_WIRED_HEADSET -> "Headset"
+        CallAudioState.ROUTE_SPEAKER -> "Speaker"
+        else -> "Phone"
+    }
 
     // ---- who is calling ------------------------------------------------------------------------------------
 
@@ -309,7 +355,11 @@ object CallCenter {
         val ringing = calls.firstOrNull { it.parent == null && it.callState == Call.STATE_RINGING }
         if (ringing != null && !coverShown) CallNotes.incoming(ctx, ringing, meta[ringing]) else CallNotes.cancel(ctx, CallNotes.ID_IN)
         val live = calls.firstOrNull { it.parent == null && it.callState != Call.STATE_RINGING && it.callState != Call.STATE_DISCONNECTED }
-        if (live != null) CallNotes.ongoing(ctx, live, meta[live]) else CallNotes.cancel(ctx, CallNotes.ID_ON)
+        if (live != null) CallNotes.ongoing(ctx, live, meta[live])
+        else {
+            try { service?.stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE) } catch (e: Exception) { }
+            CallNotes.cancel(ctx, CallNotes.ID_ON)
+        }
     }
 }
 
@@ -331,6 +381,8 @@ class KomaInCallService : InCallService() {
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
         CallCenter.audio.value = audioState
+        // Mute and the speaker button in the call notification show the current state.
+        CallCenter.refreshNotes(applicationContext)
     }
 
     override fun onBringToForeground(showDialpad: Boolean) {
@@ -347,12 +399,18 @@ class CallActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             DECLINE -> CallCenter.calls.firstOrNull { it.callState == Call.STATE_RINGING }?.reject(false, null)
             HANGUP -> CallCenter.primary()?.disconnect()
+            MUTE -> CallCenter.setMuted(CallCenter.audio.value?.isMuted != true)
+            ROUTE -> CallCenter.nextRoute()?.let { CallCenter.setRoute(it) }
+            UNHOLD -> CallCenter.primary()?.unhold()
         }
     }
 
     companion object {
         const val DECLINE = "app.koma.launcher.call.DECLINE"
         const val HANGUP = "app.koma.launcher.call.HANGUP"
+        const val MUTE = "app.koma.launcher.call.MUTE"
+        const val ROUTE = "app.koma.launcher.call.ROUTE"
+        const val UNHOLD = "app.koma.launcher.call.UNHOLD"
     }
 }
 
@@ -422,7 +480,7 @@ object CallNotes {
         val open = PendingIntent.getActivity(ctx, 4, screenIntent(ctx), FLAGS)
         val hangUp = PendingIntent.getBroadcast(ctx, 5, Intent(ctx, CallActionReceiver::class.java).setAction(CallActionReceiver.HANGUP), FLAGS)
         val connected = call.details.connectTimeMillis
-        fun build(styled: Boolean): NotificationCompat.Builder {
+        fun build(styled: Boolean, promoted: Boolean): android.app.Notification {
             val b = NotificationCompat.Builder(ctx, CH_ON)
                 .setSmallIcon(android.R.drawable.sym_action_call)
                 .setContentTitle(title)
@@ -432,18 +490,53 @@ object CallNotes {
                     else -> "Ongoing call"
                 })
                 .setCategory(NotificationCompat.CATEGORY_CALL)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
                 .addPerson(person)
-                // Android 16 shows a call like this as a live notification: a chip in the status bar with the running time.
-                .addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+            // Android 16 shows a call like this as a live notification: a chip in the status bar with the running time.
+            if (promoted) b.addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+            // The buttons a phone app shows: where the sound goes (Speaker, Bluetooth, Phone) and Mute, or Resume while on hold. Android allows
+            // three buttons on a call notification, and Hang up is one of them.
+            fun act(code: Int, action: String) = PendingIntent.getBroadcast(ctx, code, Intent(ctx, CallActionReceiver::class.java).setAction(action), FLAGS)
+            val onHold = call.callState == Call.STATE_HOLDING
+            val muted = CallCenter.audio.value?.isMuted == true
             if (styled) b.setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUp)) else b.addAction(0, "Hang up", hangUp)
+            CallCenter.nextRoute()?.let { b.addAction(0, CallCenter.routeName(it), act(6, CallActionReceiver.ROUTE)) }
+            if (onHold) b.addAction(0, "Resume", act(8, CallActionReceiver.UNHOLD)) else b.addAction(0, if (muted) "Unmute" else "Mute", act(7, CallActionReceiver.MUTE))
             if (connected > 0 && call.callState == Call.STATE_ACTIVE) b.setUsesChronometer(true).setWhen(connected)
-            return b
+            return b.build()
         }
-        val b = try { build(true) } catch (e: Exception) { build(false) }
-        send(ctx, ID_ON, b.build())
+        // The richest version first; if the system refuses it (or it never shows), the next simpler one, down to the plain notification.
+        val tries = listOf(true to true, true to false, false to false)
+        fun attempt(i: Int) {
+            val (styled, promoted) = tries[i]
+            try {
+                val n = build(styled, promoted)
+                // A call-style notification is only shown in full (and as a status-bar chip) when it belongs to a foreground service, so the
+                // call service holds it while a call is up.
+                val svc = CallCenter.service
+                var held = false
+                if (svc != null && Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        svc.startForeground(ID_ON, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+                        held = true
+                    } catch (e: Exception) {
+                        android.util.Log.w("KomaCall", "could not hold the call notification as a foreground service", e)
+                    }
+                }
+                if (!held) manager(ctx).notify(ID_ON, n)
+            } catch (e: Exception) {
+                android.util.Log.w("KomaCall", "ongoing notification refused (styled=$styled promoted=$promoted)", e)
+                if (i + 1 < tries.size) attempt(i + 1)
+                return
+            }
+            // Some versions are accepted and then never shown: check a moment later, and only while the call is still going.
+            if (i + 1 < tries.size) CallCenter.main.postDelayed({
+                val shown = try { manager(ctx).activeNotifications.any { it.id == ID_ON } } catch (e: Exception) { true }
+                if (!shown && call in CallCenter.calls && call.callState != Call.STATE_DISCONNECTED) attempt(i + 1)
+            }, 600L)
+        }
+        attempt(0)
     }
 }

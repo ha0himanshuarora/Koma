@@ -166,7 +166,7 @@ fun BlockedPage(state: HomeState, onBack: () -> Unit) {
     val available = remember(tick) { Blocking.available(ctx) }
     val list by produceState(emptyList<Blocking.Blocked>(), tick) { value = withContext(Dispatchers.IO) { Blocking.list(ctx) } }
     val request = rememberRoleRequest { tick++ }
-    AppPage(title = "Blocked numbers", sub = "Phone", onBack = onBack) {
+    AppPage(title = "Blocked numbers", sub = "", onBack = onBack) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!available) RoleCard(pal, "Blocking works only for the phone's Phone app.", request)
             Group("BLOCK A NUMBER") {
@@ -182,6 +182,7 @@ fun BlockedPage(state: HomeState, onBack: () -> Unit) {
             }
             Group("AUTOMATIC") {
                 SwitchRow("Hidden numbers", "Decline calls that hide their number", state.prefs.callBlockPrivate) { state.prefs.callBlockPrivate = it }
+                SwitchRow("Spam calls", "Decline calls your network marks as spam, such as \"Spam Alert\"", state.prefs.callBlockSpam) { state.prefs.callBlockSpam = it }
                 SwitchRow("Numbers not in contacts", "Decline calls from anyone you have not saved", state.prefs.callBlockUnknown) { state.prefs.callBlockUnknown = it }
             }
             Group("BLOCKED") {
@@ -206,7 +207,7 @@ fun VoicemailPage(state: HomeState, book: PhoneBook?, onBack: () -> Unit) {
     val player = remember { arrayOfNulls<MediaPlayer>(1) }
     fun stop() { try { player[0]?.release() } catch (e: Exception) { }; player[0] = null; playing = null }
     DisposableEffect(Unit) { onDispose { try { player[0]?.release() } catch (e: Exception) { } } }
-    AppPage(title = "Voicemail", sub = "Phone", onBack = { stop(); onBack() }) {
+    AppPage(title = "Voicemail", sub = "", onBack = { stop(); onBack() }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Group { ListRow("Call voicemail", "Ring your mailbox", "phone", pal.tiles[0], onClick = { Voicemail.call(ctx) }) }
             val list = msgs
@@ -236,7 +237,7 @@ fun VoicemailPage(state: HomeState, book: PhoneBook?, onBack: () -> Unit) {
                                         }
                                     }
                                 }
-                                Pill("DELETE", surfaceColor(0.14f), pal.onGround, height = 32) { if (playing == m.id) stop(); if (Voicemail.delete(ctx, m)) tick++ }
+                                Pill("DELETE", surfaceColor(0.14f), pal.onGround, height = 32) { state.confirm("Delete this voicemail?", "It is removed from this phone and cannot be brought back.") { if (playing == m.id) stop(); if (Voicemail.delete(ctx, m)) tick++ } }
                             }
                         })
                 }
