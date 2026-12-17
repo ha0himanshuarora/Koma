@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -95,30 +93,20 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (threads.isEmpty() && keys.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { BasicText("Trash is empty", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 15)) }
-            threads.forEach { (id, at) ->
-                Row(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor(0.08f)).padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        BasicText(titles[id] ?: "Conversation", style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        BasicText("CONVERSATION · ${days(at)} DAYS LEFT", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9))
-                    }
-                    Pill("RESTORE", pal.tiles[0], pal.ink, height = 32) { SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() }
-                    Spacer(Modifier.width(6.dp))
-                    TrashButton {
-                        state.confirm("Delete this conversation for good?", "It cannot be brought back.") { SmsStore.deleteThreads(ctx, listOf(id)); SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() }
-                    }
+            if (threads.isNotEmpty() || msgs.isNotEmpty()) Group {
+                threads.forEach { (id, at) ->
+                    RestoreRow(
+                        title = titles[id] ?: "Conversation", caption = "Conversation · ${days(at)} days left",
+                        onRestore = { SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() },
+                        onDelete = { state.confirm("Delete this conversation for good?", "It cannot be brought back.") { SmsStore.deleteThreads(ctx, listOf(id)); SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() } },
+                    )
                 }
-            }
-            msgs.forEach { f ->
-                Row(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor(0.08f)).padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        BasicText(f.m.body.ifEmpty { "Picture message" }, style = bodyStyle(pal.onGround, 15), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        BasicText("${f.title.uppercase()} · ${days(keys[f.m.key] ?: 0L)} DAYS LEFT", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9), maxLines = 1)
-                    }
-                    Pill("RESTORE", pal.tiles[0], pal.ink, height = 32) { SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() }
-                    Spacer(Modifier.width(6.dp))
-                    TrashButton {
-                        state.confirm("Delete this message for good?", "It cannot be brought back.") { SmsStore.deleteMessage(ctx, f.m.key); SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() }
-                    }
+                msgs.forEach { f ->
+                    RestoreRow(
+                        title = f.m.body.ifEmpty { "Picture message" }, caption = "${f.title} · ${days(keys[f.m.key] ?: 0L)} days left", maxLines = 2,
+                        onRestore = { SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() },
+                        onDelete = { state.confirm("Delete this message for good?", "It cannot be brought back.") { SmsStore.deleteMessage(ctx, f.m.key); SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() } },
+                    )
                 }
             }
         }

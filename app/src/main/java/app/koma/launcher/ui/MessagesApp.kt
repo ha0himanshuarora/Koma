@@ -553,7 +553,7 @@ private fun NewMessagePage(state: HomeState, ms: MessagesState, book: PhoneBook?
             },
         ) }
     }
-    ReportPill(barH)
+    ReportPill(barH, nav = false)
     if (attach.open) AttachSheet(state, attach)
     }
 }

@@ -604,7 +604,7 @@ fun PillNav(items: List<Pair<String, String>>, selected: Int, modifier: Modifier
     }
     if (land) {
         Box(
-            modifier.padding(vertical = 8.dp).width(64.dp).fillMaxHeight().clip(KomaCorner(32.dp)).background(surfaceColor(0.1f)).padding(6.dp),
+            modifier.pillAway().padding(vertical = 8.dp).width(64.dp).fillMaxHeight().clip(KomaCorner(32.dp)).background(surfaceColor(0.1f)).padding(6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box {
@@ -622,7 +622,7 @@ fun PillNav(items: List<Pair<String, String>>, selected: Int, modifier: Modifier
     }
     val hide = navHideFraction()
     androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.graphicsLayer {
+        modifier.pillAway().graphicsLayer {
             translationY = hide * (size.height + 24.dp.toPx())
             alpha = 1f - hide
         }.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
@@ -713,7 +713,7 @@ fun ActionPill(items: List<Triple<String, String, () -> Unit>>, modifier: Modifi
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.DisposableEffect(Unit) { Pills.stack.add(hold); onDispose { Pills.stack.remove(hold) } }
     Row(
-        modifier.fillMaxWidth().onSizeChanged { hold.height = with(density) { it.height.toDp() } }.padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
+        modifier.fillMaxWidth().pillAway().onSizeChanged { hold.height = with(density) { it.height.toDp() } }.padding(top = 8.dp, bottom = 12.dp).clip(KomaPill).background(surfaceColor(0.1f)).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items.forEachIndexed { i, (glyph, name, onClick) ->
@@ -725,18 +725,29 @@ fun ActionPill(items: List<Triple<String, String, () -> Unit>>, modifier: Modifi
 }
 
 /** The bottom pill of one [AppPage]: how much room it takes while it is showing, so a [Sheet] can float above it instead of covering it. */
-internal class PillHold { var height by mutableStateOf(0.dp) }
+internal class PillHold(val nav: Boolean = true) { var height by mutableStateOf(0.dp) }
 
 /** The pages on screen that have a bottom pill, oldest first; the last one is the page a sheet belongs to. */
 internal object Pills {
     val stack = androidx.compose.runtime.mutableStateListOf<PillHold>()
     val top: androidx.compose.ui.unit.Dp get() = stack.lastOrNull()?.height ?: 0.dp
+    /** How far a sheet sits above the bottom: nothing for a nav pill (it steps away while a sheet is open), the bar's height for anything else, like a message box. */
+    val offset: androidx.compose.ui.unit.Dp get() = stack.lastOrNull()?.let { if (it.nav) 0.dp else it.height } ?: 0.dp
+    /** How many sheets are open; while there is one, nav pills slide away. */
+    var covers by androidx.compose.runtime.mutableIntStateOf(0)
 }
 
-/** For a screen that draws its own bottom pill instead of using [AppPage]: tells sheets how much room the pill takes ([height], 0 while it is away). */
+/** Slides a nav pill down and fades it out while a sheet is open, and brings it back when the sheet closes. */
 @Composable
-fun ReportPill(height: androidx.compose.ui.unit.Dp) {
-    val hold = remember { PillHold() }
+internal fun Modifier.pillAway(): Modifier {
+    val a by androidx.compose.animation.core.animateFloatAsState(if (Pills.covers > 0) 0f else 1f, androidx.compose.animation.core.tween(180), label = "pillaway")
+    return graphicsLayer { alpha = a; translationY = (1f - a) * size.height * 0.6f }
+}
+
+/** For a screen that draws its own bottom bar instead of using [AppPage]: tells sheets how much room it takes ([height], 0 while it is away). A [nav] pill steps away when a sheet opens; another bar, like a message box, stays and the sheet floats above it. */
+@Composable
+fun ReportPill(height: androidx.compose.ui.unit.Dp, nav: Boolean = true) {
+    val hold = remember { PillHold(nav) }
     androidx.compose.runtime.DisposableEffect(Unit) { Pills.stack.add(hold); onDispose { Pills.stack.remove(hold) } }
     androidx.compose.runtime.SideEffect { hold.height = height }
 }
@@ -783,7 +794,7 @@ fun AppPage(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
             }
-            if (bottomBar) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { footer = with(density) { it.height.toDp() } }) { nav() }
+            if (bottomBar) Box(Modifier.align(Alignment.BottomCenter).pillAway().onSizeChanged { footer = with(density) { it.height.toDp() } }) { nav() }
         }
     }
     }
@@ -825,6 +836,21 @@ fun BigPage(
     }
 }
 
+/** One row of a trash list, meant to sit inside a [Group]: an optional leading picture, the [title] and a small [caption], and two square buttons, restore and delete for good. */
+@Composable
+fun RestoreRow(title: String, caption: String, onRestore: () -> Unit, onDelete: () -> Unit, lead: (@Composable () -> Unit)? = null, maxLines: Int = 1) {
+    val pal = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (lead != null) { lead(); Spacer(Modifier.width(12.dp)) }
+        Column(Modifier.weight(1f)) {
+            BasicText(title, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            BasicText(caption.uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9), maxLines = 1)
+        }
+        Box(Modifier.padding(start = 8.dp).size(40.dp).clip(KomaCorner(14.dp)).background(pal.tiles[0]).clickable(onClick = onRestore), contentAlignment = Alignment.Center) { Glyph("refresh", pal.ink, 20.dp, 2f) }
+        Box(Modifier.padding(start = 6.dp).size(40.dp).clip(KomaCorner(14.dp)).clickable(onClick = onDelete), contentAlignment = Alignment.Center) { Glyph("trash", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f) }
+    }
+}
+
 /**
  * A bottom sheet. On a screen with a bottom pill it floats above the pill as a card and only lightly dims the page; elsewhere it sits on the bottom edge over a dimmed screen. Tapping outside closes it.
  * [header] stays fixed at the top and [footer] fixed at the bottom while the content between them scrolls.
@@ -836,6 +862,9 @@ fun Sheet(onDismiss: () -> Unit, float: Boolean = false, header: (@Composable Co
     // With a bottom pill on screen the sheet floats just above it, as a card, and barely dims the page; without one it sits on the bottom edge.
     val pill = Pills.top
     val floating = float || pill > 0.dp
+    // The sheet takes over the bottom of the screen: nav pills step away and Back closes it first.
+    androidx.compose.runtime.DisposableEffect(Unit) { Pills.covers++; onDispose { Pills.covers-- } }
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
     val shape = if (floating) KomaCorner(26.dp) else KomaCorner(topStart = 26.dp, topEnd = 26.dp)
     val dim = if (float) 0.32f else if (floating) 0.18f else 0.5f
     ScrimTrack(dim)
@@ -845,7 +874,7 @@ fun Sheet(onDismiss: () -> Unit, float: Boolean = false, header: (@Composable Co
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
-                .then(if (floating) Modifier.padding(horizontal = 12.dp).padding(bottom = pill + 6.dp).imePadding().navigationBarsPadding() else Modifier)
+                .then(if (floating) Modifier.padding(horizontal = 12.dp).padding(bottom = Pills.offset + 6.dp).imePadding().navigationBarsPadding() else Modifier)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(surfaceColor(0.1f))

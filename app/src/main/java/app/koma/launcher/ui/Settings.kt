@@ -432,7 +432,7 @@ private fun ColourPage(state: HomeState) {
         ) {
             Dropdown(listOf("system" to "FOLLOW PHONE", "light" to "LIGHT", "dark" to "DARK"), prefs.themeMode, "Mode") { m -> state.theme { themeMode = m } }
             Dropdown(TILE_STYLES, prefs.tileStyle, "Style") { prefs.tileStyle = it }
-            Dropdown(listOf("0" to "SOLID", "1" to "DIM WALLPAPER", "2" to "CLEAR WALLPAPER"), prefs.ground.toString(), "Home background") { prefs.ground = it.toInt() }
+            Dropdown(listOf("0" to "SOLID", "1" to "DIM WALLPAPER", "2" to "CLEAR WALLPAPER"), prefs.ground.coerceAtMost(2).toString(), "Home background") { prefs.ground = it.toInt() }
         }
         if (prefs.tileStyle == "default") StyleControls(state)
     }
@@ -864,7 +864,7 @@ private fun ColumnScope.DrawerBody(state: HomeState) {
             prefs.drawerSort, "Sort",
         ) { prefs.drawerSort = it }
         Dropdown(listOf("0" to "COMPACT", "1" to "TALL", "2" to "FULL"), prefs.drawerHeight.toString(), "Height") { prefs.drawerHeight = it.toInt() }
-        Dropdown(listOf("0" to "DIMMED WALLPAPER", "1" to "CLEAR WALLPAPER", "2" to "NO WALLPAPER"), prefs.drawerBg.toString(), "Background") { prefs.drawerBg = it.toInt() }
+        Dropdown(listOf("0" to "DIMMED WALLPAPER", "1" to "CLEAR WALLPAPER", "2" to "NO WALLPAPER"), prefs.drawerBg.coerceAtMost(2).toString(), "Background") { prefs.drawerBg = it.toInt() }
         Dropdown(listOf("top" to "TOP", "bottom" to "BOTTOM"), prefs.drawerKoma, "Koma apps") { prefs.drawerKoma = it }
     }
     Group("OPTIONS") {

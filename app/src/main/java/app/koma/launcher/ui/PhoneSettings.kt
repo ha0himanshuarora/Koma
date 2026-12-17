@@ -258,22 +258,21 @@ private fun ContactTrashPage(state: HomeState, onChanged: () -> Unit, onBack: ()
             if (items.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
                 BasicText("TRASH IS EMPTY", style = monoStyle(pal.onGround.copy(alpha = 0.5f), 11, bold = true))
             }
-            items.forEach { item ->
-                Row(Modifier.fillMaxWidth().clip(KomaCorner(20.dp)).background(surfaceColor()).padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(item.name, item.photo?.let { Uri.fromFile(it).toString() }, 40.dp)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        BasicText(item.name, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        BasicText(ContactTrash.daysLeft(item).toString() + " DAYS LEFT", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9))
-                    }
-                    Pill("RESTORE", pal.tiles[0], pal.ink, height = 32) {
-                        if (!PhoneEdit.canWrite(ctx)) { Toast.makeText(ctx, "Allow editing contacts, then try again", Toast.LENGTH_SHORT).show(); state.request(Manifest.permission.WRITE_CONTACTS) }
-                        else scope.launch {
-                            val ok = withContext(Dispatchers.IO) { ContactTrash.restore(ctx, item) }
-                            Toast.makeText(ctx, if (ok) "Contact restored" else "Could not restore this contact", Toast.LENGTH_SHORT).show()
-                            if (ok) { tick++; onChanged() }
-                        }
-                    }
-                    Box(Modifier.padding(start = 6.dp).clip(KomaPill).clickable { state.confirm("Delete ${item.name} for good?", "It cannot be brought back.") { ContactTrash.remove(ctx, item.id); tick++ } }.padding(8.dp)) { Glyph("trash", pal.onGround.copy(alpha = 0.7f), 20.dp, 2f) }
+            if (items.isNotEmpty()) Group {
+                items.forEach { item ->
+                    RestoreRow(
+                        title = item.name, caption = ContactTrash.daysLeft(item).toString() + " days left",
+                        lead = { Avatar(item.name, item.photo?.let { Uri.fromFile(it).toString() }, 40.dp) },
+                        onRestore = {
+                            if (!PhoneEdit.canWrite(ctx)) { Toast.makeText(ctx, "Allow editing contacts, then try again", Toast.LENGTH_SHORT).show(); state.request(Manifest.permission.WRITE_CONTACTS) }
+                            else scope.launch {
+                                val ok = withContext(Dispatchers.IO) { ContactTrash.restore(ctx, item) }
+                                Toast.makeText(ctx, if (ok) "Contact restored" else "Could not restore this contact", Toast.LENGTH_SHORT).show()
+                                if (ok) { tick++; onChanged() }
+                            }
+                        },
+                        onDelete = { state.confirm("Delete ${item.name} for good?", "It cannot be brought back.") { ContactTrash.remove(ctx, item.id); tick++ } },
+                    )
                 }
             }
         }

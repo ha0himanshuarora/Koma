@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,7 +83,8 @@ private fun RowScope.Key(
             },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        BasicText(k.toString(), style = dispStyle(ink, 30))
+        // The asterisk is drawn high in its line, so it is nudged down to sit level with the digits.
+        BasicText(k.toString(), style = dispStyle(ink, 30), modifier = if (k == '*') Modifier.offset(y = 7.dp) else Modifier)
         if (showLetters) BasicText(letters[k] ?: " ", style = monoStyle(ink.copy(alpha = 0.45f), 8, bold = true), maxLines = 1)
     }
 }

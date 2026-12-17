@@ -194,7 +194,7 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                 else ComposeBar(state, attach, draft, { draft = it }, enabled = to.isNotEmpty(), to = { to }, onSent = { ms.reload() })
             }
         }
-        ReportPill(barH)
+        ReportPill(barH, nav = false)
         if (attach.open) AttachSheet(state, attach)
         viewing?.let { u ->
             BackHandler { viewing = null }

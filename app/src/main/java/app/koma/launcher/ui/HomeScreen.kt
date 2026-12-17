@@ -219,7 +219,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
 
     // Frosted wallpaper behind the drawer and settings, where the system supports it (Android 12+).
     val blurRadius = when (state.screen) {
-        Screen.Home -> 0
+        Screen.Home, Screen.Drawer -> 0
         else -> if (state.prefs.ground != 0) 48 else 0
     }
     LaunchedEffect(blurRadius) {
@@ -266,8 +266,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
             else -> Color.Black.copy(alpha = 0.3f)
         }
         state.screen == Screen.Search -> Color.Black.copy(alpha = 0.5f)
-        // Glass tiles need the wallpaper behind them, so a solid ground becomes the clear wallpaper.
-        state.prefs.ground == 0 && state.prefs.seeThrough -> Color.Black.copy(alpha = 0.22f)
+        // A solid ground stays solid, even under see-through tiles.
         state.prefs.ground == 0 -> pal.ground
         state.prefs.ground == 1 -> pal.ground.copy(alpha = 0.78f)
         else -> Color.Black.copy(alpha = 0.22f)
