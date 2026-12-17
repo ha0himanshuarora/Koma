@@ -25,6 +25,7 @@ object PhoneEdit {
 
     /** Rings [number]. Without the call permission it opens the dialer with the number filled in instead. */
     fun call(ctx: Context, number: String, allowed: Boolean = canCall(ctx), sim: android.telecom.PhoneAccountHandle? = null) {
+        if (CallCenter.backToCallWith(ctx, number)) return
         val uri = Uri.parse("tel:" + Uri.encode(number))
         if (allowed && sim != null) {
             try {
@@ -56,6 +57,7 @@ object PhoneEdit {
      * Starts a video call to [number] on the carrier's network, the same way the phone's own dialer does; the call shows in Koma's call screen.
      */
     fun video(ctx: Context, number: String, allowed: Boolean = canCall(ctx), sim: android.telecom.PhoneAccountHandle? = null) {
+        if (CallCenter.backToCallWith(ctx, number)) return
         val uri = Uri.parse("tel:" + Uri.encode(number))
         // The SIM's video flag is only a hint (phones such as Samsung's work out video late, and their own dialer ignores it), so the call is
         // always asked for as video, on the SIM chosen or else one that says it can. If the network still makes it a voice call, the call screen says so.

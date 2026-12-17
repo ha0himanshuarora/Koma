@@ -460,6 +460,9 @@ private fun Identity(mod: Modifier, m: CallMeta?, stateText: String, fg: Color, 
 private fun CallAvatar(name: String, photo: String?, full: String?, size: Dp, accent: Color, pulse: Boolean) {
     val t = rememberInfiniteTransition(label = "pulse")
     val k by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "k")
+    // Ringing shakes the tile in bursts, the way the alarm and timer ring screens do: a second of shaking, a second still.
+    val ms by t.animateFloat(0f, 2000f, infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart), label = "shake")
+    val shake = if (pulse && ms < 1000f) kotlin.math.sin(ms / 55f) * 9f else 0f
     val frame = size + 12.dp
     val room = frame + 64.dp
     Box(Modifier.size(room), contentAlignment = Alignment.Center) {
@@ -469,7 +472,7 @@ private fun CallAvatar(name: String, photo: String?, full: String?, size: Dp, ac
             Box(Modifier.size(s).border(2.dp, accent.copy(alpha = (1f - f) * 0.45f), KomaCorner(s * 0.34f)))
         }
         Box(
-            Modifier.size(frame).clip(KomaCorner(frame * 0.34f)).background(accent.copy(alpha = 0.22f)).border(1.5.dp, accent.copy(alpha = 0.55f), KomaCorner(frame * 0.34f)),
+            Modifier.size(frame).graphicsLayer { rotationZ = shake }.clip(KomaCorner(frame * 0.34f)).background(accent.copy(alpha = 0.22f)).border(1.5.dp, accent.copy(alpha = 0.55f), KomaCorner(frame * 0.34f)),
             contentAlignment = Alignment.Center,
         ) { Avatar(name, photo, size, full) }
     }
@@ -481,25 +484,51 @@ private fun AnswerSlide(video: Boolean, onAnswer: () -> Unit, onDecline: () -> U
     val pal = LocalPalette.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var w by remember { mutableIntStateOf(0) }
     val off = remember { Animatable(0f) }
-    val knob = 60.dp
+    val knob = 64.dp
     val half = ((w - with(density) { (knob + 12.dp).toPx() }) / 2f).coerceAtLeast(1f)
     val yes by rememberUpdatedState(onAnswer)
     val no by rememberUpdatedState(onDecline)
     val p = (off.value / half).coerceIn(-1f, 1f)
     val a = abs(p)
+    val armed = a >= 0.88f
     val tint = if (p >= 0) Accept else Decline
     val base = cardBg()
-    val track = androidx.compose.ui.graphics.lerp(base, tint.copy(alpha = 0.32f).compositeOver(base), a)
+    val track = androidx.compose.ui.graphics.lerp(base, tint.copy(alpha = 0.45f).compositeOver(base), a)
+    // A tick when the knob reaches the point where letting go answers or declines.
+    androidx.compose.runtime.LaunchedEffect(armed) { if (armed) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (armed) 1.14f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 500f), label = "knobGrow")
+    // While nobody is touching it the knob nudges left and right, and arrows run towards each side, so it is clear it can be slid either way.
+    val idle = rememberInfiniteTransition(label = "slideHint")
+    val nudge by idle.animateFloat(-1f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "nudge")
+    val run by idle.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "run")
+    val hintPx = with(density) { 7.dp.toPx() }
+    @Composable
+    fun Arrows(char: String, reverse: Boolean) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(2) { i ->
+                val f = ((if (reverse) run else 1f - run) + i / 2f) % 1f
+                BasicText(char, style = monoStyle(pal.onGround, 18, bold = true), modifier = Modifier.graphicsLayer { alpha = (0.15f + 0.75f * f) * (1f - a) })
+            }
+        }
+    }
     Box(
-        Modifier.fillMaxWidth().height(72.dp).clip(Mid).background(track).onSizeChanged { w = it.width },
+        Modifier.fillMaxWidth().height(76.dp).clip(Mid).background(track).onSizeChanged { w = it.width },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText("DECLINE", style = monoStyle(pal.onGround, 12), modifier = Modifier.align(Alignment.CenterStart).padding(start = 26.dp).graphicsLayer { alpha = 1f - a })
-        BasicText(if (video) "ANSWER VIDEO" else "ANSWER", style = monoStyle(pal.onGround, 12), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 26.dp).graphicsLayer { alpha = 1f - a })
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Arrows("\u2039", true)
+            BasicText("DECLINE", style = monoStyle(pal.onGround, 12, bold = true), modifier = Modifier.graphicsLayer { alpha = 1f - a })
+        }
+        Row(Modifier.align(Alignment.CenterEnd).padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(if (video) "ANSWER VIDEO" else "ANSWER", style = monoStyle(pal.onGround, 12, bold = true), modifier = Modifier.graphicsLayer { alpha = 1f - a })
+            Arrows("\u203a", false)
+        }
         Box(
-            Modifier.offset { IntOffset(off.value.roundToInt(), 0) }.size(knob).clip(KomaCorner(22.dp))
+            Modifier.offset { IntOffset((off.value + if (a < 0.01f && !off.isRunning) nudge * hintPx else 0f).roundToInt(), 0) }
+                .graphicsLayer { scaleX = grow; scaleY = grow }.size(knob).clip(KomaCorner(22.dp))
                 .background(androidx.compose.ui.graphics.lerp(pal.onGround, tint, a))
                 .dragAlong(off, -half, half, scope) { v ->
                     when {
@@ -511,7 +540,7 @@ private fun AnswerSlide(video: Boolean, onAnswer: () -> Unit, onDecline: () -> U
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.graphicsLayer { rotationZ = if (p < 0) 135f * a else 0f }) {
-                Glyph(if (video && p >= 0) "vcam" else "phone", androidx.compose.ui.graphics.lerp(pal.ground, Color.White, a), 26.dp, 2.4f, filled = !(video && p >= 0))
+                Glyph(if (video && p >= 0) "vcam" else "phone", androidx.compose.ui.graphics.lerp(pal.ground, Color.White, a), 28.dp, 2.4f, filled = !(video && p >= 0))
             }
         }
     }

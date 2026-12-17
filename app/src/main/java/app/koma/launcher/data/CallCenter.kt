@@ -114,6 +114,19 @@ object CallCenter {
         return pm?.isInteractive != true || km?.isKeyguardLocked == true
     }
 
+    /**
+     * Dialling the number of a call that is already up (from Recents, say, while in a call) would put that call on hold and ring the same
+     * person again. Instead the call screen comes back. True when it did, so the caller stops there.
+     */
+    fun backToCallWith(ctx: Context, number: String): Boolean {
+        val live = calls.firstOrNull { c ->
+            c.parent == null && c.callState != Call.STATE_DISCONNECTED && c.callState != Call.STATE_DISCONNECTING &&
+                SmsLogic.same(c.details.handle?.schemeSpecificPart.orEmpty(), number)
+        } ?: return false
+        showScreen(ctx)
+        return true
+    }
+
     /** The calls to list: people inside a conference are shown under the conference, not on their own. */
     fun visible(): List<Call> { rev.intValue; return calls.filter { it.parent == null } }
 
@@ -409,21 +422,28 @@ object CallNotes {
         val open = PendingIntent.getActivity(ctx, 4, screenIntent(ctx), FLAGS)
         val hangUp = PendingIntent.getBroadcast(ctx, 5, Intent(ctx, CallActionReceiver::class.java).setAction(CallActionReceiver.HANGUP), FLAGS)
         val connected = call.details.connectTimeMillis
-        val b = NotificationCompat.Builder(ctx, CH_ON)
-            .setSmallIcon(android.R.drawable.sym_action_call)
-            .setContentTitle(title)
-            .setContentText(when (call.callState) {
-                Call.STATE_DIALING, Call.STATE_CONNECTING -> "Calling…"
-                Call.STATE_HOLDING -> "On hold"
-                else -> "Ongoing call"
-            })
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(open)
-            .addPerson(person)
-            .addAction(0, "Hang up", hangUp)
-        if (connected > 0 && call.callState == Call.STATE_ACTIVE) b.setUsesChronometer(true).setWhen(connected)
+        fun build(styled: Boolean): NotificationCompat.Builder {
+            val b = NotificationCompat.Builder(ctx, CH_ON)
+                .setSmallIcon(android.R.drawable.sym_action_call)
+                .setContentTitle(title)
+                .setContentText(when (call.callState) {
+                    Call.STATE_DIALING, Call.STATE_CONNECTING -> "Calling…"
+                    Call.STATE_HOLDING -> "On hold"
+                    else -> "Ongoing call"
+                })
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(open)
+                .addPerson(person)
+                // Android 16 shows a call like this as a live notification: a chip in the status bar with the running time.
+                .addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+            if (styled) b.setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUp)) else b.addAction(0, "Hang up", hangUp)
+            if (connected > 0 && call.callState == Call.STATE_ACTIVE) b.setUsesChronometer(true).setWhen(connected)
+            return b
+        }
+        val b = try { build(true) } catch (e: Exception) { build(false) }
         send(ctx, ID_ON, b.build())
     }
 }

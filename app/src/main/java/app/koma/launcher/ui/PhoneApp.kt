@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.koma.launcher.data.CallCenter
 import app.koma.launcher.data.CallGroup
 import app.koma.launcher.data.CallEntry
 import app.koma.launcher.data.Blocking
@@ -219,6 +220,7 @@ fun PhoneApp(state: HomeState) {
     }
     fun place(n: String, video: Boolean = false) {
         if (n.isBlank()) return
+        if (CallCenter.backToCallWith(ctx, n)) return
         if (PhoneEdit.canCall(ctx)) placeChecked(n, video)
         else { pendingCall = n to video; callPerm.launch(arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)) }
     }

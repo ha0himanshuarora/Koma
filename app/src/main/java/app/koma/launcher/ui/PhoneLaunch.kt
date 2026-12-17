@@ -24,6 +24,7 @@ object PhoneLaunch {
 
     /** Rings [number] straight away when Koma may place calls; otherwise shows it on Koma's keypad, ready to call. */
     fun dial(ctx: Context, number: String) {
+        if (app.koma.launcher.data.CallCenter.backToCallWith(ctx, number)) return
         if (!PhoneEdit.canCall(ctx)) { open(ctx, "keypad", number); return }
         val who = app.koma.launcher.data.PhoneSims.whoKey(app.koma.launcher.data.PhoneData.contacts(ctx).find(number), number)
         val c = PhoneSims.choose(ctx, app.koma.launcher.data.CallPrefs.of(ctx).sim, who = who)
