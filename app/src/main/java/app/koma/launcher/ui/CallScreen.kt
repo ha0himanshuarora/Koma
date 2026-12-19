@@ -436,8 +436,8 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
                         } else add {
                             val can = call.videoCall != null && state == Call.STATE_ACTIVE
                             CallKey(layout, if (videoOn) "cam" else "vcam", if (videoOn) "VIDEO OFF" else "VIDEO", videoOn, can, accent, onAccent, fg, it) {
-                                if (videoOn) call.videoCall?.sendSessionModifyRequest(VideoProfile(VideoProfile.STATE_AUDIO_ONLY))
-                                else withCamera { call.videoCall?.sendSessionModifyRequest(VideoProfile(VideoProfile.STATE_BIDIRECTIONAL)) }
+                                if (videoOn) CallCenter.requestVideo(call, VideoProfile.STATE_AUDIO_ONLY)
+                                else withCamera { CallCenter.requestVideo(call, VideoProfile.STATE_BIDIRECTIONAL) }
                             }
                         }
                         if (videoOn) add { CallKey(layout, "refresh", "FLIP", false, true, accent, onAccent, fg, it) { front = !front } }
@@ -529,11 +529,11 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
             BasicText("${m?.title ?: "They"} WANT TO SWITCH TO VIDEO".uppercase(), style = monoStyle(pal.onGround, 11, bold = true))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("NOT NOW", surfaceColor(0.14f), pal.onGround, Modifier.weight(1f), height = 48) {
-                    call.videoCall?.sendSessionModifyResponse(VideoProfile(VideoProfile.STATE_AUDIO_ONLY))
+                    CallCenter.answerVideo(call, VideoProfile(VideoProfile.STATE_AUDIO_ONLY))
                     CallCenter.upgrade.value = null
                 }
                 Pill("ACCEPT", accent, onAccent, Modifier.weight(1f), height = 48) {
-                    withCamera { call.videoCall?.sendSessionModifyResponse(up.second); CallCenter.upgrade.value = null }
+                    withCamera { CallCenter.answerVideo(call, up.second); CallCenter.upgrade.value = null }
                 }
             }
         }

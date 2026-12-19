@@ -127,6 +127,20 @@ object CallCenter {
     /** The video state to show: what the network last agreed to, otherwise what the call reports. */
     fun videoStateOf(call: Call): Int = videoOverride[call]?.first ?: call.details.videoState
 
+    /** Asks the other side to switch to [state] (video, or voice only). The screen follows at once; phones that never update the call's own state still show the right one. */
+    fun requestVideo(call: Call, state: Int) {
+        call.videoCall?.sendSessionModifyRequest(VideoProfile(state)) ?: return
+        videoOverride[call] = state to call.details.videoState
+        bump()
+    }
+
+    /** Answers the other side's request to switch, and shows what was agreed. */
+    fun answerVideo(call: Call, profile: VideoProfile) {
+        call.videoCall?.sendSessionModifyResponse(profile) ?: return
+        videoOverride[call] = profile.videoState to call.details.videoState
+        bump()
+    }
+
 
     /** The call the screen is about: one that is ringing, else the one in use, else one on hold. */
     fun primary(): Call? {
@@ -227,13 +241,9 @@ object CallCenter {
     private class VideoWatcher(val call: Call) : InCallService.VideoCall.Callback() {
         override fun onSessionModifyRequestReceived(videoProfile: VideoProfile) { main.post { upgrade.value = call to videoProfile } }
         override fun onSessionModifyResponseReceived(status: Int, requestedProfile: VideoProfile?, responseProfile: VideoProfile?) {
-            // Some phones answer with an odd status although the switch worked, so only the resulting state decides.
+            // Some phones report a failure although the switch worked, so the status alone says nothing: only the call's own state changing does.
             val got = responseProfile?.videoState ?: requestedProfile?.videoState
             if (got != null && status == android.telecom.Connection.VideoProvider.SESSION_MODIFY_REQUEST_SUCCESS) videoOverride[call] = got to call.details.videoState
-            else if (requestedProfile != null) main.postDelayed({
-                if (call.callState != Call.STATE_DISCONNECTED && VideoProfile.isVideo(requestedProfile.videoState) && !VideoProfile.isVideo(videoStateOf(call)))
-                    service?.applicationContext?.let { ctx -> toast(ctx, "The network or the other phone could not switch to video") }
-            }, 3000L)
             bump()
         }
         override fun onCallSessionEvent(event: Int) {}

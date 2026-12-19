@@ -29,7 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,8 +88,10 @@ internal fun VideoFeed(call: Call, mod: Modifier, style: FeedStyle, front: Boole
     val ctx = LocalContext.current
     val vc = call.videoCall ?: return
     val sending = VideoProfile.isTransmissionEnabled(CallCenter.videoStateOf(call))
-    DisposableEffect(vc, front, cameraGranted, sending) {
-        if (cameraGranted && sending) {
+    // The camera is opened once the small self view has a surface to draw on; opening it earlier shows nothing until the camera is switched.
+    var previewOn by remember(vc) { mutableStateOf(false) }
+    DisposableEffect(vc, front, cameraGranted, sending, previewOn) {
+        if (cameraGranted && sending && previewOn) {
             try {
                 vc.setCamera(cameraId(ctx, front))
                 vc.requestCameraCapabilities()
@@ -108,7 +113,7 @@ internal fun VideoFeed(call: Call, mod: Modifier, style: FeedStyle, front: Boole
             val self = if (style.full) Modifier.statusBarsPadding().padding(top = 16.dp, end = 16.dp).size(width = 104.dp, height = 144.dp)
             else Modifier.padding(10.dp).size(width = 72.dp, height = 100.dp)
             Box(self.align(Alignment.TopEnd).clip(KomaCorner(if (style.full) 16.dp else 14.dp)).background(Color.Black)) {
-                SurfaceBox(Modifier.fillMaxSize()) { s -> try { vc.setPreviewSurface(s) } catch (e: Exception) { } }
+                SurfaceBox(Modifier.fillMaxSize()) { s -> try { vc.setPreviewSurface(s) } catch (e: Exception) { }; previewOn = s != null }
             }
         }
     }
