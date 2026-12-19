@@ -65,7 +65,13 @@ object PhoneEdit {
         val target = sims.firstOrNull { it.video > 0 && (sim == null || it.handle == sim) } ?: sims.firstOrNull { it.handle == sim } ?: sims.firstOrNull()
         // A SIM that says it has no video goes straight to Google Meet video, which is what the phone's own dialer does here,
         // so there is no voice call first. Otherwise the call is asked for as video on the carrier, and falls back to Meet if it comes up as voice.
-        if (target != null && target.video == 0 && meetVideo(ctx, number)) return
+        // The "Video calls" setting: Google Meet always, the carrier only, or (the default) the carrier with Meet when it cannot do video.
+        val via = CallPrefs.of(ctx).videoVia
+        if (via == "meet" && meetVideo(ctx, number)) return
+        if (via == "auto" && target != null && target.video == 0 && meetVideo(ctx, number)) return
+        CallCenter.videoLive = 0L
+        CallCenter.videoNumber = number
+        CallCenter.videoMeet = via != "carrier"
         CallCenter.videoAsked = System.currentTimeMillis()
         try {
             if (allowed) {

@@ -98,6 +98,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                 Dropdown(listOf("first" to "FIRST NAME", "last" to "LAST NAME"), prefs.phoneSort, "Sort contacts by") { prefs.phoneSort = it }
                 Dropdown(listOf("right" to "RIGHT", "left" to "LEFT"), prefs.sliderSide, "Scroll handle side") { prefs.sliderSide = it }
                 Dropdown(listOf("off" to "OFF", "light" to "LIGHT", "strong" to "STRONG"), prefs.keyHaptic, "Key vibration") { prefs.keyHaptic = it }
+                Dropdown(listOf("auto" to "AUTO", "carrier" to "CARRIER ONLY", "meet" to "GOOGLE MEET"), prefs.videoVia, "Video calls") { prefs.videoVia = it }
                 SwitchRow("Group repeated calls", "One line for the same number in a day", prefs.phoneGroup) { prefs.phoneGroup = it }
             }
             if (android.os.Build.VERSION.SDK_INT >= 36) {

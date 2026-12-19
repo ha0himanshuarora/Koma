@@ -183,6 +183,8 @@ fun PhoneApp(state: HomeState) {
             override fun onChange(selfChange: Boolean) { reload++ }
         }
         if (granted) try { ctx.contentResolver.registerContentObserver(android.provider.CallLog.Calls.CONTENT_URI, true, obs) } catch (e: Exception) { }
+        // Contacts, groups and their details too, so the lists need no timer to stay current.
+        if (granted) try { ctx.contentResolver.registerContentObserver(android.provider.ContactsContract.AUTHORITY_URI, true, obs) } catch (e: Exception) { }
         onDispose { ctx.contentResolver.unregisterContentObserver(obs) }
     }
     // Something outside the app (a tile, a tel: link, "add call") asked for a tab or a number.
@@ -212,7 +214,8 @@ fun PhoneApp(state: HomeState) {
                 val rec = PhoneData.recents(ctx)
                 PhoneSnapshot(book, PhoneData.group(rec, fold = fold), rec, ContactStore.groups(ctx), ContactStore.membership(ctx), ContactStore.searchIndex(ctx))
             }
-            sleepOrResume(30_000L)
+            // Changes arrive through the observers above; this is only a safety net, so the phone is not woken every half minute for it.
+            sleepOrResume(10 * 60_000L)
         }
     }
 
@@ -722,21 +725,21 @@ fun Avatar(name: String, photo: String?, size: Dp, photoFull: String? = null) {
 /** Missed calls are named in red, as on any phone. */
 private val MissedRed = Color(0xFFE5484D)
 
-private class EntryInfo(val name: String, val number: String, val sub: String, val time: String?, val missed: Boolean, val numbers: List<String>, val contact: Contact?)
+private class EntryInfo(val name: String, val number: String, val sub: String, val time: String?, val missed: Boolean, val numbers: List<String>, val contact: Contact?, val entry: CallEntry? = null)
 
 private fun entryInfo(e: Entry): EntryInfo = when (e) {
     is CallEntryRow -> {
         val g = e.group.first
         val time = Instant.ofEpochMilli(g.date).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(TimeFmt.pattern()))
         val sub = buildString {
-            append(PhoneData.typeLabel(g.type))
+            append(PhoneData.typeLabel(g.type, g.video, g.seconds))
             if (e.group.count > 1) append(" ×${e.group.count}")
             if (g.seconds > 0 && (g.type == PhoneData.INCOMING || g.type == PhoneData.OUTGOING)) append(" · ${PhoneData.duration(g.seconds)}")
         }
         EntryInfo(
             e.contact?.name ?: g.name.ifEmpty { g.number.ifEmpty { "Private number" } }, g.number, sub, time,
             g.type == PhoneData.MISSED,
-            e.contact?.numbers ?: listOfNotNull(g.number.ifBlank { null }), e.contact,
+            e.contact?.numbers ?: listOfNotNull(g.number.ifBlank { null }), e.contact, g,
         )
     }
     is PersonEntry -> EntryInfo(e.contact.name, e.contact.numbers.firstOrNull().orEmpty(), e.contact.numbers.firstOrNull().orEmpty() + if (e.contact.numbers.size > 1) " · +${e.contact.numbers.size - 1}" else "", null, false, e.contact.numbers, e.contact)
@@ -776,7 +779,10 @@ private fun SectionCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BasicText(info.name, style = bodyStyle(if (info.missed) MissedRed else pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         }
-                        BasicText(info.sub, style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 12), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            info.entry?.let { CallTypeIcon(it.type, it.video, it.seconds, pal.onGround.copy(alpha = 0.6f), 13.dp); Spacer(Modifier.width(5.dp)) }
+                            BasicText(info.sub, style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 12), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         if (e is CallEntryRow && info.number.isNotBlank()) AnimatedVisibility(open, enter = expandVertically(tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(200, 60)), exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(100))) {
                             BasicText(info.number, style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 12), maxLines = 1)
                         }

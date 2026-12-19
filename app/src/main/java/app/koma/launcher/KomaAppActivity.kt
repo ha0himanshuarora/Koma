@@ -65,7 +65,7 @@ class KomaAppActivity : ComponentActivity() {
                 // A window opened only for a call shows nothing of the Phone app behind the call screen, so nothing flashes when the call goes.
                 if (!forCall) HomeScreen(state, 0, false)
                 // The call screen is part of the Phone app: a layer over it while a call is up and just after it ends.
-                if (target.id == "phone") CallLayer(this@KomaAppActivity) { leaving ->
+                if (target.id == "phone") CallLayer(this@KomaAppActivity, state.palette) { leaving ->
                     if (forCall && !leaving) finishAndRemoveTask()
                     else {
                         // The window stays over the lock screen only while a call needs it.

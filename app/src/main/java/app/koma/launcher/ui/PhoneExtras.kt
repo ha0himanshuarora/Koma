@@ -148,9 +148,9 @@ fun CallHistory(entries: List<CallEntry>, pal: Palette, onClear: (() -> Unit)? =
         )
         entries.take(8).forEach { e ->
             ListRow(
-                PhoneData.typeLabel(e.type),
+                PhoneData.typeLabel(e.type, e.video, e.seconds),
                 stamp(e.date) + if (e.seconds > 0 && (e.type == PhoneData.INCOMING || e.type == PhoneData.OUTGOING)) "  ·  ${PhoneData.duration(e.seconds)}" else "",
-                if (e.type == PhoneData.MISSED) "bolt" else "phone", pal.tiles[(e.type) % pal.tiles.size],
+                leading = { CallTypeTile(e.type, e.video, e.seconds, pal.tiles[(e.type) % pal.tiles.size], pal.ink) },
             )
         }
         if (onClear != null) ListRow("Delete call history", "Also removes these calls from the phone's log", "trash", pal.tiles[4 % pal.tiles.size], onClick = onClear)

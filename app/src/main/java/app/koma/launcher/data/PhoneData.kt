@@ -35,6 +35,7 @@ class CallEntry(
     val date: Long,
     val seconds: Long,
     val unread: Boolean,
+    val video: Boolean = false,
 )
 
 /** Consecutive calls with the same number on the same day, shown as one line. [first] is the newest. */
@@ -67,6 +68,7 @@ object PhoneData {
     const val VOICEMAIL = CallLog.Calls.VOICEMAIL_TYPE
     const val REJECTED = CallLog.Calls.REJECTED_TYPE
     const val BLOCKED = CallLog.Calls.BLOCKED_TYPE
+    const val ANSWERED_ELSEWHERE = CallLog.Calls.ANSWERED_EXTERNALLY_TYPE
 
     /** The last nine digits: enough to tell numbers apart, and the same whether or not a country code was typed. */
     fun tail(number: String): String = number.filter { it.isDigit() }.takeLast(9)
@@ -104,13 +106,14 @@ object PhoneData {
     fun recents(ctx: Context, limit: Int = 400): List<CallEntry> {
         val out = ArrayList<CallEntry>()
         try {
-            val cols = arrayOf(Calls._ID, Calls.NUMBER, Calls.CACHED_NAME, Calls.TYPE, Calls.DATE, Calls.DURATION, Calls.IS_READ)
+            val cols = arrayOf(Calls._ID, Calls.NUMBER, Calls.CACHED_NAME, Calls.TYPE, Calls.DATE, Calls.DURATION, Calls.IS_READ, Calls.FEATURES)
             ctx.contentResolver.query(Calls.CONTENT_URI, cols, null, null, "${Calls.DATE} DESC")?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
                     val number = c.getString(1).orEmpty()
                     out += CallEntry(
                         c.getLong(0), number, c.getString(2).orEmpty().ifEmpty { CarrierNames.get(ctx, number) },
                         c.getInt(3), c.getLong(4), c.getLong(5), c.getInt(6) == 0 && c.getInt(3) == MISSED,
+                        (c.getInt(7) and Calls.FEATURES_VIDEO) != 0,
                     )
                 }
             }
@@ -130,7 +133,7 @@ object PhoneData {
         for (e in entries) {
             val d = Instant.ofEpochMilli(e.date).atZone(zone).toLocalDate()
             val f = first
-            if (f != null && tail(f.number) == tail(e.number) && f.type == e.type && d == day) {
+            if (f != null && tail(f.number) == tail(e.number) && f.type == e.type && f.video == e.video && d == day) {
                 ids += e.id
             } else {
                 if (f != null) out += CallGroup(f, ids)
@@ -194,14 +197,18 @@ object PhoneData {
         else -> "${seconds / 3600}h ${"%02d".format(seconds % 3600 / 60)}m"
     }
 
-    fun typeLabel(type: Int): String = when (type) {
-        INCOMING -> "Incoming"
-        OUTGOING -> "Outgoing"
-        MISSED -> "Missed"
-        VOICEMAIL -> "Voicemail"
-        REJECTED -> "Declined"
-        BLOCKED -> "Blocked"
-        else -> "Call"
+    fun typeLabel(type: Int, video: Boolean = false, seconds: Long = 1L): String {
+        val base = when (type) {
+            INCOMING -> "Incoming"
+            OUTGOING -> if (seconds <= 0) "Not answered" else "Outgoing"
+            MISSED -> "Missed"
+            VOICEMAIL -> return "Voicemail"
+            REJECTED -> "Declined"
+            BLOCKED -> "Blocked"
+            ANSWERED_ELSEWHERE -> "Answered elsewhere"
+            else -> "Call"
+        }
+        return if (video) "$base video" else base
     }
 
     /** The first letters of a name, for a contact with no photo. A number gives nothing. */

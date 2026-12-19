@@ -50,7 +50,7 @@ data class CallMeta(
 }
 
 /** The call that has just finished, shown for a moment before the call screen closes. */
-class Ended(val title: String, val seconds: Long, val at: Long, val number: String = "", val known: Boolean = false)
+class Ended(val title: String, val seconds: Long, val at: Long, val number: String = "", val known: Boolean = false, val photo: String? = null, val photoFull: String? = null)
 
 /**
  * The calls in progress, as the call screen and the notifications see them. The phone's call service feeds it; everything
@@ -75,20 +75,42 @@ object CallCenter {
     /** When a video call was asked for (the time), so that a call that comes up as voice only can say so. */
     @Volatile var videoAsked = 0L
 
+    /** When the video call that was asked for connected (the time), or 0 while it is still ringing. */
+    @Volatile var videoLive = 0L
+    /** The number the video call was asked for, so only the call to that number is ever checked: other calls, voice ones included, are left alone. */
+    @Volatile var videoNumber = ""
+    /** Whether a video call that comes up as voice moves to Google Meet (false for "Carrier only", which only says what happened). */
+    @Volatile var videoMeet = true
+
     /**
      * A video call that comes up as voice only (the SIM or network cannot do video, or the phone drops it) is not kept as a
      * quiet voice call: the voice call is ended and the same person is called on Google Meet video instead. If Meet is not
-     * there the voice call stays and a message says why.
+     * there the voice call stays and a message says why. While it rings, the call still shows the video that was asked for,
+     * not what the network gives, so it is checked again once it connects and for a little while after, when the network drops video.
      */
     private fun checkVideoAsked(call: Call) {
         if (videoAsked == 0L) return
-        if (System.currentTimeMillis() - videoAsked > 20_000L) { videoAsked = 0L; return }
-        if (VideoProfile.isVideo(call.details.videoState)) { videoAsked = 0L; return }
+        if (!SmsLogic.same(call.details.handle?.schemeSpecificPart.orEmpty(), videoNumber)) return
+        val now = System.currentTimeMillis()
         val state = call.callState
+        // Ringing out can take a while, so the time after connecting is what counts once it has connected.
+        if (state == Call.STATE_DISCONNECTED || (videoLive != 0L && now - videoLive > 20_000L) || (videoLive == 0L && now - videoAsked > 120_000L)) {
+            videoAsked = 0L; videoLive = 0L
+            return
+        }
         if (state != Call.STATE_DIALING && state != Call.STATE_CONNECTING && state != Call.STATE_ACTIVE) return
+        if (VideoProfile.isVideo(videoStateOf(call))) {
+            if (state == Call.STATE_ACTIVE && videoLive == 0L) videoLive = now
+            return
+        }
         videoAsked = 0L
+        videoLive = 0L
         val ctx = service?.applicationContext ?: return
         val number = call.details.handle?.schemeSpecificPart.orEmpty()
+        if (!videoMeet) {
+            toast(ctx, "The network connected this as a voice call. Carrier video needs both phones on the same network, with video calling on")
+            return
+        }
         main.post {
             if (number.isNotBlank() && PhoneEdit.meetVideo(ctx, number)) {
                 toast(ctx, "This SIM cannot do video here, so Meet is calling instead")
@@ -98,6 +120,13 @@ object CallCenter {
     }
 
     private fun bump() { main.post { rev.intValue++ } }
+
+    /** Video state the phone reported after a switch, used until the call's own details catch up (some phones leave them stale). */
+    private val videoOverride = mutableStateMapOf<Call, Pair<Int, Int>>()
+
+    /** The video state to show: what the network last agreed to, otherwise what the call reports. */
+    fun videoStateOf(call: Call): Int = videoOverride[call]?.first ?: call.details.videoState
+
 
     /** The call the screen is about: one that is ringing, else the one in use, else one on hold. */
     fun primary(): Call? {
@@ -165,7 +194,7 @@ object CallCenter {
 
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) { if (state == Call.STATE_RINGING) rang.add(call); checkVideoAsked(call); bump(); service?.let { refreshNotes(it.applicationContext) } }
-        override fun onDetailsChanged(call: Call, details: Call.Details) { checkVideoAsked(call); carrierNamed(call); bump() }
+        override fun onDetailsChanged(call: Call, details: Call.Details) { videoOverride[call]?.let { if (it.second != details.videoState) videoOverride.remove(call) }; checkVideoAsked(call); carrierNamed(call); bump() }
         override fun onVideoCallChanged(call: Call, videoCall: InCallService.VideoCall?) { videoCall?.let { watchVideo(call, it) }; bump() }
         override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: MutableList<Call>) { bump() }
         override fun onChildrenChanged(call: Call, children: MutableList<Call>) { bump() }
@@ -197,7 +226,16 @@ object CallCenter {
 
     private class VideoWatcher(val call: Call) : InCallService.VideoCall.Callback() {
         override fun onSessionModifyRequestReceived(videoProfile: VideoProfile) { main.post { upgrade.value = call to videoProfile } }
-        override fun onSessionModifyResponseReceived(status: Int, requestedProfile: VideoProfile?, responseProfile: VideoProfile?) { bump() }
+        override fun onSessionModifyResponseReceived(status: Int, requestedProfile: VideoProfile?, responseProfile: VideoProfile?) {
+            // Some phones answer with an odd status although the switch worked, so only the resulting state decides.
+            val got = responseProfile?.videoState ?: requestedProfile?.videoState
+            if (got != null && status == android.telecom.Connection.VideoProvider.SESSION_MODIFY_REQUEST_SUCCESS) videoOverride[call] = got to call.details.videoState
+            else if (requestedProfile != null) main.postDelayed({
+                if (call.callState != Call.STATE_DISCONNECTED && VideoProfile.isVideo(requestedProfile.videoState) && !VideoProfile.isVideo(videoStateOf(call)))
+                    service?.applicationContext?.let { ctx -> toast(ctx, "The network or the other phone could not switch to video") }
+            }, 3000L)
+            bump()
+        }
         override fun onCallSessionEvent(event: Int) {}
         override fun onPeerDimensionsChanged(width: Int, height: Int) { main.post { peerSize.value = width to height } }
         override fun onCallDataUsageChanged(dataUsage: Long) {}
@@ -264,12 +302,13 @@ object CallCenter {
         call.unregisterCallback(callback)
         calls.remove(call)
         meta.remove(call)
+        videoOverride.remove(call)
         // A call that rang and was never picked up (missed, declined, dropped by the caller) just ends: no page to say so.
         val incoming = rang.remove(call) || (Build.VERSION.SDK_INT >= 29 && call.details.callDirection == Call.Details.DIRECTION_INCOMING)
         val missed = incoming && connected <= 0
         if (calls.isEmpty()) { CallRecorder.stop(); CallPill.hide() }
         if (calls.isEmpty() && screenShown && !missed) {
-            ended.value = Ended(m?.title.orEmpty(), secs, System.currentTimeMillis(), m?.number.orEmpty(), m?.known == true)
+            ended.value = Ended(m?.title.orEmpty(), secs, System.currentTimeMillis(), m?.number.orEmpty(), m?.known == true, m?.photo, m?.photoFull)
         }
         bump()
         refreshNotes(ctx)

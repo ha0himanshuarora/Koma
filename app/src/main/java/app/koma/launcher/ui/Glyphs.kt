@@ -54,6 +54,13 @@ private val glyphPaths: Map<String, List<String>> = mapOf(
     "mail" to listOf("M3 5h18v14H3z", "M3 7l9 6 9-6"),
     "all" to listOf("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),
     "arrow" to listOf("M6 18L18 6M8 6h10v10"),
+    "cl_in" to listOf("M18 6L6 18", "M6 9v9h9"),
+    "cl_out" to listOf("M6 18L18 6", "M9 6h9v9"),
+    "cl_missed" to listOf("M13 11L4 20", "M4 14v6h6", "M15 3l6 6", "M21 3l-6 6"),
+    "cl_noanswer" to listOf("M5 19L15 9", "M9 9h6v6", "M17 17l4 4", "M21 17l-4 4"),
+    "cl_declined" to listOf("M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0", "M6.3 6.3l11.4 11.4"),
+    "cl_blocked" to listOf("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "M9 9l6 6M15 9l-6 6"),
+    "voicemail" to listOf("M3.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0", "M13.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0", "M7 15.5h10"),
     "sun" to listOf(
         "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
         "M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",

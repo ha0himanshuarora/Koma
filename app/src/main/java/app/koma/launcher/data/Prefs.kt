@@ -206,6 +206,8 @@ class Prefs(sp: SharedPreferences) {
     var callPill by Pref(sp, "call_pill", true)
     /** How much the keypad vibrates under a finger: off, light or strong. */
     var keyHaptic by Pref(sp, "key_haptic", "light")
+    /** How video calls are started: "auto" (the carrier first, Google Meet when it cannot do video), "carrier" (never Meet) or "meet" (always Meet). */
+    var videoVia by Pref(sp, "video_via", "auto")
     /** The quick decline messages, one per line. Empty means the built-in ones. */
     var callDeclines by Pref(sp, "call_declines", "")
     /** The "make Koma your Phone app" card on Recents was closed. */

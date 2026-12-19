@@ -6,16 +6,11 @@ import androidx.compose.foundation.Image
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.SurfaceTexture
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.os.Build
 import android.os.PowerManager
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.VideoProfile
-import android.view.Surface
-import android.view.TextureView
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,6 +38,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -60,6 +57,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -79,28 +77,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import app.koma.launcher.data.CallCenter
 import app.koma.launcher.data.callState
-import app.koma.launcher.data.PhoneEdit
 import app.koma.launcher.data.PhoneSims
-import app.koma.launcher.data.Ended
-import app.koma.launcher.data.Blocking
 import app.koma.launcher.data.CallMeta
 import app.koma.launcher.data.CallPrefs
 import app.koma.launcher.data.CallRecorder
 import kotlinx.coroutines.delay
 
-private val Decline = Color(0xFFE5484D)
+internal val Decline = Color(0xFFE5484D)
 private val Accept = Color(0xFF2FBF85)
 
 /**
  * Koma's call screen as a layer over the Phone app's own window: shown while a call is ringing, dialling or in progress, and for
- * a little while after one ends, then gone. [onDone] is told when it goes (true when the person left for another page of the Phone app).
+ * a little while after one ends, then gone. It draws with the live [palette] of the window, so it follows the phone going light or dark at once. [onDone] is told when it goes (true when the person left for another page of the Phone app).
  */
 @Composable
-internal fun CallLayer(activity: androidx.activity.ComponentActivity, onDone: (leaving: Boolean) -> Unit) {
+internal fun CallLayer(activity: androidx.activity.ComponentActivity, palette: Palette, onDone: (leaving: Boolean) -> Unit) {
     CallCenter.rev.intValue
     val live = CallCenter.calls.isNotEmpty()
     val active = live || CallCenter.ended.value != null
@@ -141,14 +135,21 @@ internal fun CallLayer(activity: androidx.activity.ComponentActivity, onDone: (l
         // During a call Back puts the window away and the call goes on; after it, Back closes the screen.
         if (live) activity.moveTaskToBack(true) else { CallCenter.ended.value = null; onDone(false) }
     }
-    CompositionLocalProvider(LocalPalette provides (savedPalette(ctx) ?: Palettes.AmberSignal), androidx.compose.foundation.LocalIndication provides NoIndication) {
+    // The colours follow the window's live palette; they are also kept for the small call pill and the ring screens, and the status and navigation icons are made to suit them.
+    androidx.compose.runtime.SideEffect { savePalette(ctx, palette) }
+    LaunchedEffect(palette.isDark) {
+        val c = androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        c.isAppearanceLightStatusBars = !palette.isDark
+        c.isAppearanceLightNavigationBars = !palette.isDark
+    }
+    CompositionLocalProvider(LocalPalette provides palette, androidx.compose.foundation.LocalIndication provides NoIndication) {
         Box(Modifier.fillMaxSize()) {
             CallScreen(onClose = { CallCenter.ended.value = null; onDone(false) }, onLeave = { CallCenter.ended.value = null; onDone(true) })
         }
     }
 }
 
-private fun clock(sec: Long): String {
+internal fun callClock(sec: Long): String {
     val h = sec / 3600
     val m = sec % 3600 / 60
     val s = sec % 60
@@ -169,18 +170,10 @@ private fun CallScreen(onClose: () -> Unit, onLeave: () -> Unit) {
         }
     }
     if (call == null) {
-        EndedScreen(ended, onClose, onLeave)
+        CallEndedScreen(CallPrefs.of(LocalContext.current).layout, ended, onClose, onLeave)
         return
     }
     ActiveCall(call, onClose)
-}
-
-private fun cameraId(ctx: Context, front: Boolean): String? = try {
-    val cm = ctx.getSystemService(CameraManager::class.java)
-    val want = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
-    cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == want }
-} catch (e: Exception) {
-    null
 }
 
 /** True when the two calls are already one: one is in the conference of the other, or both are in the same conference. */
@@ -201,7 +194,7 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
     val audio = CallCenter.audio.value
     val state = call.callState
     val ringing = state == Call.STATE_RINGING
-    val video = VideoProfile.isVideo(call.details.videoState)
+    val video = VideoProfile.isVideo(CallCenter.videoStateOf(call))
     val route = audio?.route ?: CallAudioState.ROUTE_EARPIECE
     val speaker = route == CallAudioState.ROUTE_SPEAKER
     val muted = audio?.isMuted == true
@@ -212,10 +205,22 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
     val layout = cp.layout.takeIf { it in setOf("quiet", "tiles", "split", "orbit") } ?: "classic"
     // Tiles and Split use the contact's photo, blurred, as their colour; without a photo they keep the plain look.
     val blur = if (layout == "tiles" || layout == "split") rememberBlurredPhoto(m?.photoFull ?: m?.photo) else null
-    val fg = if ((video && state == Call.STATE_ACTIVE) || (layout == "split" && blur != null)) Color.White else pal.onGround
-    val shape: Shape = when (layout) { "quiet", "orbit" -> KomaPill; "split" -> KomaCorner(10.dp); else -> KomaCorner(26.dp) }
+    // A video call shows the video layer from the moment it is dialled, so the camera and the picture are ready the instant the other side answers.
+    val wasVideo = remember(call) { booleanArrayOf(false) }
+    val videoLive = video && (state == Call.STATE_ACTIVE || state == Call.STATE_DIALING || state == Call.STATE_CONNECTING)
+    if (videoLive) wasVideo[0] = true
+    // While a video call is hanging up the phone already reports it as voice only; keeping the video look avoids a flash of the voice screen before the call-ended one.
+    val videoUp = videoLive || (wasVideo[0] && (state == Call.STATE_DISCONNECTING || state == Call.STATE_DISCONNECTED))
 
     var keys by remember { mutableStateOf(false) }
+    // The picture is either in the screen's own spot (a tile, a block, a framed square), or behind everything: always so in Quiet and when sideways,
+    // while the keypad is open, and when it has been tapped open to the whole screen.
+    var fullVideo by remember { mutableStateOf(false) }
+    LaunchedEffect(videoUp) { if (!videoUp) fullVideo = false }
+    val showFull = videoUp && fullVideo && !keys
+    val rootFeed = videoUp && (land || layout == "quiet" || fullVideo || keys)
+    val fg = if (rootFeed || (layout == "split" && blur != null)) Color.White else pal.onGround
+
     var typed by remember { mutableStateOf("") }
     var routes by remember { mutableStateOf(false) }
     var declines by remember { mutableStateOf(false) }
@@ -249,7 +254,7 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
         if (ok) a?.invoke()
     }
     fun withCamera(go: () -> Unit) { if (cameraGranted) go() else { afterCamera = go; cameraAsk.launch(Manifest.permission.CAMERA) } }
-    LaunchedEffect(video, state, cameraGranted) { if (video && state == Call.STATE_ACTIVE && !cameraGranted) cameraAsk.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(video, state, cameraGranted) { if (videoUp && !cameraGranted) cameraAsk.launch(Manifest.permission.CAMERA) }
 
     // Recording goes through the microphone, so it asks for that once.
     var micGranted by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
@@ -269,13 +274,13 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
         Call.STATE_RINGING -> if (video) "INCOMING VIDEO CALL" else "INCOMING CALL"
         Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_PULLING_CALL -> "CALLING…"
         Call.STATE_HOLDING -> "ON HOLD"
-        Call.STATE_ACTIVE -> if (seconds > 0) clock(seconds) else "CONNECTING…"
+        Call.STATE_ACTIVE -> if (seconds > 0) callClock(seconds) else "CONNECTING…"
         else -> "ENDING…"
     }.let { t -> simTitle?.let { "$t · ${it.uppercase()}" } ?: t }
 
     Box(
         Modifier.fillMaxSize().background(pal.ground).then(
-            if (layout != "quiet") Modifier else Modifier.drawBehind {
+            if (layout != "quiet" || rootFeed) Modifier else Modifier.drawBehind {
                 drawRect(
                     Brush.radialGradient(
                         listOf(accent.copy(alpha = 0.22f), (pal.tiles.getOrNull(1) ?: accent).copy(alpha = 0.08f), Color.Transparent),
@@ -285,14 +290,22 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
             },
         ),
     ) {
-        if (layout == "split" && blur != null) {
+        if (layout == "split" && blur != null && !rootFeed) {
             Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
         }
-        if (video && state == Call.STATE_ACTIVE) VideoLayer(call, front, cameraGranted)
+        // One picture that is moved between its places, so the video keeps playing while it goes full screen.
+        val feed = remember(call) { movableContentOf { md: Modifier, st: FeedStyle, fr: Boolean, gr: Boolean -> VideoFeed(call, md, st, fr, gr) } }
+        if (rootFeed) feed(Modifier.fillMaxSize().tap { fullVideo = !fullVideo && !keys }, FeedFull, front, cameraGranted)
+        androidx.activity.compose.BackHandler(showFull) { fullVideo = false }
+        val panel = videoUp && !rootFeed
 
         val identity: @Composable (Modifier) -> Unit = { mod ->
-            val inVideo = video && state == Call.STATE_ACTIVE
+            val inVideo = videoUp
+            if (panel) VideoPanel(
+                layout, if (layout == "split") mod.bleed(18.dp) else mod, m, stateText, fg, accent, onAccent,
+                if (state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING) (seconds % 60).toInt() else null, { fullVideo = true },
+            ) { md, st -> feed(md, st, front, cameraGranted) } else {
             val pulse = state == Call.STATE_RINGING || state == Call.STATE_DIALING || state == Call.STATE_CONNECTING
             when (layout) {
                 "quiet" -> IdentityQuiet(mod, m, stateText, fg, accent, cp.infoCard, compact = inVideo)
@@ -301,21 +314,24 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
                 "orbit" -> {
                     val running = state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING
                     IdentityOrbit(
-                        mod, m, stateText, if (running) clock(seconds) else null, if (state == Call.STATE_HOLDING) "ON HOLD" else simTitle?.uppercase() ?: "IN CALL",
-                        fg, accent, cp.infoCard, compact = inVideo, size = if (land) 220.dp else 290.dp, tick = if (running) (seconds % 60).toInt() else null,
+                        mod, m, stateText, if (running) callClock(seconds) else null, if (state == Call.STATE_HOLDING) "ON HOLD" else simTitle?.uppercase() ?: "IN CALL",
+                        fg, accent, cp.infoCard, compact = inVideo || keys, size = if (land) 220.dp else 290.dp, tick = if (running) (seconds % 60).toInt() else null,
                     )
                 }
                 else -> Identity(mod, m, stateText, fg, accent, cp.infoCard, showAvatar = !inVideo, compact = inVideo, pulse = pulse)
             }
+            }
         }
-        val controls: @Composable (Modifier) -> Unit = { mod ->
-            Column(mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Split on a tall screen is built like the alarm and timer ones: the type on top, the actions as blocks edge to edge at the bottom.
+        val splitFull = layout == "split" && !land
+        // The recording chip, the other calls and the extra answer buttons: the same in every look; [showMessage] says whether the look has its own Message button.
+        val extras: @Composable ColumnScope.(Boolean) -> Unit = { showMessage ->
                 if (recOn) Row(
                     Modifier.align(Alignment.CenterHorizontally).clip(KomaCorner(12.dp)).background(Decline.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(Modifier.size(8.dp).clip(KomaCorner(3.dp)).background(Decline))
-                    BasicText("RECORDING  " + clock(recSecs), style = monoStyle(fg, 11, bold = true))
+                    BasicText("RECORDING  " + callClock(recSecs), style = monoStyle(fg, 11, bold = true))
                 }
                 if (others.isNotEmpty()) others.forEach { o ->
                     val om = CallCenter.meta[o]
@@ -341,25 +357,50 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
                         others.firstOrNull { it.callState == Call.STATE_ACTIVE }?.disconnect()
                         CallCenter.answer(call)
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("MESSAGE", fg.copy(alpha = 0.14f), fg, Modifier.weight(1f), height = 44) { declines = true }
+                    if (showMessage || video) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (showMessage) Pill("MESSAGE", fg.copy(alpha = 0.14f), fg, Modifier.weight(1f), height = 44) { declines = true }
                         if (video) Pill("ANSWER WITHOUT VIDEO", fg.copy(alpha = 0.14f), fg, Modifier.weight(2f), height = 44) { CallCenter.answer(call, audioOnly = true) }
                     }
+                }
+        }
+        val controls: @Composable (Modifier) -> Unit = { mod ->
+            Column(mod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                extras(true)
+                if (ringing) {
                     when (layout) {
                         "tiles" -> AnswerBlocks(video, false, accent, onAccent, { CallCenter.answer(call) }) { CallCenter.reject(call) }
-                        "split" -> AnswerBlocks(video, true, accent, onAccent, { CallCenter.answer(call) }) { CallCenter.reject(call) }
+                        "split" -> if (land) AnswerBlocks(video, true, accent, onAccent, { CallCenter.answer(call) }) { CallCenter.reject(call) }
                         else -> AnswerSlide(video, onAnswer = { CallCenter.answer(call) }, onDecline = { CallCenter.reject(call) })
                     }
                 } else if (keys) {
-                    Box(Modifier.fillMaxWidth().height(52.dp).clip(KomaCorner(20.dp)).background(fg.copy(alpha = 0.08f)).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        BasicText(typed.takeLast(18).ifEmpty { "KEYPAD" }, style = if (typed.isEmpty()) monoStyle(fg.copy(alpha = 0.4f), 11, bold = true) else dispStyle(fg, 28), maxLines = 1)
+                    // The number typed so far, and the button that hides the keys again, in the look of the layout.
+                    val shown = typed.takeLast(18)
+                    when (layout) {
+                        "quiet" -> BasicText(shown.ifEmpty { "KEYPAD" }, style = if (typed.isEmpty()) monoStyle(fg.copy(alpha = 0.4f), 11, bold = true) else dispStyle(fg, 40, -0.03f).copy(textAlign = TextAlign.Start), maxLines = 1, modifier = Modifier.fillMaxWidth().height(52.dp).padding(top = 6.dp))
+                        "tiles" -> Box(Modifier.fillMaxWidth().height(64.dp).clip(KomaCorner(26.dp)).background(accent).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                            BasicText(shown.ifEmpty { "KEYPAD" }, style = if (typed.isEmpty()) monoStyle(onAccent.copy(alpha = 0.6f), 11, bold = true) else dispStyle(onAccent, 30), maxLines = 1)
+                        }
+                        "split" -> SplitCell(if (typed.isEmpty()) "TAP THE KEYS" else "KEYPAD", shown.ifEmpty { "Keypad" }, fg.copy(alpha = 0.1f), fg, Modifier.fillMaxWidth().bleed(20.dp)) { }
+                        "orbit" -> Box(Modifier.fillMaxWidth().height(56.dp).clip(KomaPill).border(1.5.dp, fg.copy(alpha = 0.3f), KomaPill).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                            BasicText(shown.ifEmpty { "KEYPAD" }, style = if (typed.isEmpty()) monoStyle(fg.copy(alpha = 0.4f), 11, bold = true) else dispStyle(fg, 26), maxLines = 1)
+                        }
+                        else -> Box(Modifier.fillMaxWidth().height(52.dp).clip(KomaCorner(20.dp)).background(fg.copy(alpha = 0.08f)).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                            BasicText(shown.ifEmpty { "KEYPAD" }, style = if (typed.isEmpty()) monoStyle(fg.copy(alpha = 0.4f), 11, bold = true) else dispStyle(fg, 28), maxLines = 1)
+                        }
                     }
                     KeyPad(
-                        keyHeight = if (land) 44.dp else 62.dp, ink = fg, tile = fg.copy(alpha = 0.1f), accent = accent, showLetters = !land,
+                        keyHeight = if (land) 44.dp else 62.dp, ink = fg, tile = fg.copy(alpha = 0.1f), accent = accent, showLetters = !land, style = layout,
+                        modifier = if (splitFull) Modifier.bleed(20.dp) else Modifier,
                         onDown = { call.playDtmfTone(it) }, onUp = { call.stopDtmfTone() },
                     ) { typed += it }
-                    Pill("HIDE KEYPAD", fg.copy(alpha = 0.14f), fg, Modifier.fillMaxWidth(), height = 46) { keys = false }
-                    EndControl(layout, fg) { call.disconnect() }
+                    when (layout) {
+                        "quiet" -> Pill("HIDE KEYPAD", Color.Transparent, fg.copy(alpha = 0.7f), Modifier.fillMaxWidth(), height = 44) { keys = false }
+                        "tiles" -> OutlineAction("Hide keypad", KomaCorner(26.dp), 60.dp, 20, fg) { keys = false }
+                        "split" -> SplitCell("BACK TO THE CALL", "Hide keypad", fg.copy(alpha = 0.1f), fg, Modifier.fillMaxWidth().then(if (splitFull) Modifier.bleed(20.dp) else Modifier)) { keys = false }
+                        "orbit" -> OutlineAction("Hide keypad", KomaPill, 56.dp, 18, fg) { keys = false }
+                        else -> Pill("HIDE KEYPAD", fg.copy(alpha = 0.14f), fg, Modifier.fillMaxWidth(), height = 46) { keys = false }
+                    }
+                    if (!splitFull) EndControl(layout, fg) { call.disconnect() }
                 } else {
                     if (call.children.isNotEmpty()) call.children.forEach { c ->
                         val cm = CallCenter.meta[c]
@@ -375,50 +416,81 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
                     val tone = fg.copy(alpha = 0.14f)
                     val videoOn = video && state == Call.STATE_ACTIVE
                     val btns = buildList<@Composable (Modifier) -> Unit> {
-                        add { CallBtn("mic", if (muted) "MUTED" else "MUTE", muted, true, shape, accent, onAccent, tone, fg, it) { CallCenter.setMuted(!muted) } }
-                        add { CallBtn("keypad", "KEYPAD", false, state == Call.STATE_ACTIVE || state == Call.STATE_DIALING || state == Call.STATE_CONNECTING || state == Call.STATE_HOLDING, shape, accent, onAccent, tone, fg, it) { keys = true } }
+                        add { CallKey(layout, "mic", if (muted) "MUTED" else "MUTE", muted, true, accent, onAccent, fg, it) { CallCenter.setMuted(!muted) } }
+                        add { CallKey(layout, "keypad", "KEYPAD", false, state == Call.STATE_ACTIVE || state == Call.STATE_DIALING || state == Call.STATE_CONNECTING || state == Call.STATE_HOLDING, accent, onAccent, fg, it) { keys = true } }
                         add {
                             val multi = audio != null && (audio.supportedRouteMask and (CallAudioState.ROUTE_BLUETOOTH or CallAudioState.ROUTE_WIRED_HEADSET)) != 0
-                            CallBtn(if (route == CallAudioState.ROUTE_BLUETOOTH) "bt" else "volume", if (route == CallAudioState.ROUTE_BLUETOOTH) "BLUETOOTH" else "SPEAKER", speaker || route == CallAudioState.ROUTE_BLUETOOTH, true, shape, accent, onAccent, tone, fg, it) {
+                            CallKey(layout, if (route == CallAudioState.ROUTE_BLUETOOTH) "bt" else "volume", if (route == CallAudioState.ROUTE_BLUETOOTH) "BLUETOOTH" else "SPEAKER", speaker || route == CallAudioState.ROUTE_BLUETOOTH, true, accent, onAccent, fg, it) {
                                 if (multi) routes = true else CallCenter.setRoute(if (speaker) CallAudioState.ROUTE_EARPIECE else CallAudioState.ROUTE_SPEAKER)
                             }
                         }
                         add {
                             val holdable = state == Call.STATE_HOLDING || (call.details.callCapabilities and Call.Details.CAPABILITY_HOLD) != 0
-                            CallBtn("pause", if (state == Call.STATE_HOLDING) "RESUME" else "HOLD", state == Call.STATE_HOLDING, holdable, shape, accent, onAccent, tone, fg, it) { if (state == Call.STATE_HOLDING) CallCenter.switchTo(ctx, call) else call.hold() }
+                            CallKey(layout, "pause", if (state == Call.STATE_HOLDING) "RESUME" else "HOLD", state == Call.STATE_HOLDING, holdable, accent, onAccent, fg, it) { if (state == Call.STATE_HOLDING) CallCenter.switchTo(ctx, call) else call.hold() }
                         }
-                        add { CallBtn("plus", "ADD CALL", false, true, shape, accent, onAccent, tone, fg, it) { PhoneLaunch.open(ctx, "keypad", "") } }
+                        add { CallKey(layout, "plus", "ADD CALL", false, true, accent, onAccent, fg, it) { PhoneLaunch.open(ctx, "keypad", "") } }
                         if (canMerge) add {
-                            CallBtn("users", "MERGE", false, true, shape, accent, onAccent, tone, fg, it) {
+                            CallKey(layout, "users", "MERGE", false, true, accent, onAccent, fg, it) {
                                 CallCenter.merge(ctx, call)
                             }
                         } else add {
                             val can = call.videoCall != null && state == Call.STATE_ACTIVE
-                            CallBtn(if (videoOn) "cam" else "vcam", if (videoOn) "VIDEO OFF" else "VIDEO", videoOn, can, shape, accent, onAccent, tone, fg, it) {
+                            CallKey(layout, if (videoOn) "cam" else "vcam", if (videoOn) "VIDEO OFF" else "VIDEO", videoOn, can, accent, onAccent, fg, it) {
                                 if (videoOn) call.videoCall?.sendSessionModifyRequest(VideoProfile(VideoProfile.STATE_AUDIO_ONLY))
                                 else withCamera { call.videoCall?.sendSessionModifyRequest(VideoProfile(VideoProfile.STATE_BIDIRECTIONAL)) }
                             }
                         }
-                        if (videoOn) add { CallBtn("refresh", "FLIP", false, true, shape, accent, onAccent, tone, fg, it) { front = !front } }
+                        if (videoOn) add { CallKey(layout, "refresh", "FLIP", false, true, accent, onAccent, fg, it) { front = !front } }
                     }
-                    btns.chunked(3).forEach { rowBtns ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowBtns.forEach { b -> b(Modifier.weight(1f)) }
-                            repeat(3 - rowBtns.size) { Spacer(Modifier.weight(1f)) }
+                    Column(Modifier.then(if (splitFull) Modifier.bleed(20.dp) else Modifier), verticalArrangement = Arrangement.spacedBy(if (splitFull) 2.dp else 12.dp)) {
+                        btns.chunked(keyColumns(layout)).forEach { rowBtns ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(keyGap(layout))) {
+                                rowBtns.forEach { b -> b(Modifier.weight(1f)) }
+                                repeat(keyColumns(layout) - rowBtns.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        // Recording sits under the grid as one slim bar, so the six buttons keep their even 3 by 2 shape.
+                        if (state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING) {
+                            val toggleRec = { if (recOn) CallRecorder.stop() else if (micGranted) startRec() else micAsk.launch(Manifest.permission.RECORD_AUDIO) }
+                            if (splitFull) SplitCell(if (recOn) "RECORDING" else "RECORD", if (recOn) "Stop recording" else "Record call", if (recOn) Decline else fg.copy(alpha = 0.1f), if (recOn) Color.White else fg, Modifier.fillMaxWidth(), true) { toggleRec() }
+                            else Pill(
+                                if (recOn) "STOP RECORDING" else "RECORD CALL", if (recOn) Decline else tone, if (recOn) Color.White else fg, Modifier.fillMaxWidth(), height = 46,
+                            ) { toggleRec() }
                         }
                     }
-                    // Recording sits under the grid as one slim bar, so the six buttons keep their even 3 by 2 shape.
-                    if (state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING) Pill(
-                        if (recOn) "STOP RECORDING" else "RECORD CALL", if (recOn) Decline else tone, if (recOn) Color.White else fg, Modifier.fillMaxWidth(), height = 46,
-                    ) { if (recOn) CallRecorder.stop() else if (micGranted) startRec() else micAsk.launch(Manifest.permission.RECORD_AUDIO) }
-                    EndControl(layout, fg) { call.disconnect() }
+                    if (!splitFull) EndControl(layout, fg) { call.disconnect() }
                 }
             }
         }
-        if (land) {
+        if (showFull) {
+            VideoFullControls(layout, accent, onAccent, { front = !front }, { call.disconnect() }, Modifier.align(Alignment.BottomCenter))
+        } else if (land) {
             Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 identity(Modifier.weight(1f))
                 controls(Modifier.weight(1f))
+            }
+        } else if (ringing && layout in listOf("quiet", "tiles", "orbit")) {
+            val reply = { declines = true }
+            val no = { CallCenter.reject(call) }
+            val yes = { CallCenter.answer(call) }
+            when (layout) {
+                "quiet" -> IncomingQuiet(m, stateText, video, accent, cp.infoCard, extras, reply, no, yes)
+                "tiles" -> IncomingTiles(m, stateText, video, accent, blur, extras, no, yes)
+                else -> IncomingOrbit(m, stateText, video, accent, cp.infoCard, extras, no, yes)
+            }
+        } else if (splitFull) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(if (video) "VIDEO CALL" else "CALL", style = monoStyle(fg, 12, bold = true))
+                    Spacer(Modifier.weight(1f))
+                    BasicText(android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date()).uppercase(), style = monoStyle(fg.copy(alpha = 0.6f), 11, bold = true))
+                }
+                identity(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp))
+                controls(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp))
+                if (ringing) {
+                    SplitBlock(if (video) "VIDEO CALL · TAP TO REJECT" else "TAP TO REJECT", "Decline", Decline, pal.ink, 150.dp, false) { CallCenter.reject(call) }
+                    SplitBlock(if (video) "VIDEO CALL · TAP TO PICK UP" else "TAP TO PICK UP", "Answer", accent, pal.ink, 150.dp, true) { CallCenter.answer(call) }
+                } else SplitBlock("TAP TO HANG UP", "End call", Decline, pal.ink, 96.dp, true, 36) { call.disconnect() }
             }
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -492,7 +564,7 @@ private fun Identity(mod: Modifier, m: CallMeta?, stateText: String, fg: Color, 
 
 /** The contact's picture in a soft frame that follows the squircle, with rings spreading out while a call is ringing. */
 @Composable
-private fun CallAvatar(name: String, photo: String?, full: String?, size: Dp, accent: Color, pulse: Boolean) {
+internal fun CallAvatar(name: String, photo: String?, full: String?, size: Dp, accent: Color, pulse: Boolean) {
     val t = rememberInfiniteTransition(label = "pulse")
     val k by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "k")
     // Ringing shakes the tile in bursts, the way the alarm and timer ring screens do: a second of shaking, a second still.
@@ -582,7 +654,7 @@ private fun AnswerSlide(video: Boolean, onAnswer: () -> Unit, onDecline: () -> U
 }
 
 @Composable
-private fun CallBtn(glyph: String, label: String, on: Boolean, enabled: Boolean, shape: Shape, accent: Color, onAccent: Color, tone: Color, fg: Color, mod: Modifier, onClick: () -> Unit) {
+internal fun CallBtn(glyph: String, label: String, on: Boolean, enabled: Boolean, shape: Shape, accent: Color, onAccent: Color, tone: Color, fg: Color, mod: Modifier, onClick: () -> Unit) {
     val ink = if (on) onAccent else fg
     Column(
         mod.height(84.dp).graphicsLayer { alpha = if (enabled) 1f else 0.38f }.clip(shape).background(if (on) accent else tone)
@@ -596,101 +668,9 @@ private fun CallBtn(glyph: String, label: String, on: Boolean, enabled: Boolean,
 }
 
 /** The other side's video fills the screen; your own camera sits small in a corner. */
-@Composable
-private fun VideoLayer(call: Call, front: Boolean, cameraGranted: Boolean) {
-    val ctx = LocalContext.current
-    val vc = call.videoCall ?: return
-    val sending = VideoProfile.isTransmissionEnabled(call.details.videoState)
-    DisposableEffect(vc, front, cameraGranted) {
-        if (cameraGranted && sending) {
-            try {
-                vc.setCamera(cameraId(ctx, front))
-                vc.requestCameraCapabilities()
-            } catch (e: Exception) {
-            }
-        }
-        onDispose { }
-    }
-    DisposableEffect(vc) { onDispose { try { vc.setCamera(null); vc.setPreviewSurface(null); vc.setDisplaySurface(null) } catch (e: Exception) { } } }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        SurfaceBox(Modifier.fillMaxSize()) { s -> try { vc.setDisplaySurface(s) } catch (e: Exception) { } }
-        if (sending && cameraGranted) Box(Modifier.statusBarsPadding().padding(top = 96.dp, end = 16.dp).align(Alignment.TopEnd).size(width = 104.dp, height = 144.dp).clip(KomaCorner(16.dp)).background(Color.Black)) {
-            SurfaceBox(Modifier.fillMaxSize()) { s -> try { vc.setPreviewSurface(s) } catch (e: Exception) { } }
-        }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent, Color.Black.copy(alpha = 0.6f)))))
-    }
-}
-
-@Composable
-private fun SurfaceBox(mod: Modifier, onSurface: (Surface?) -> Unit) {
-    AndroidView(
-        modifier = mod,
-        factory = { c ->
-            TextureView(c).apply {
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    private var surface: Surface? = null
-                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) { surface = Surface(st); onSurface(surface) }
-                    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {}
-                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { onSurface(null); surface?.release(); surface = null; return true }
-                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun EndedScreen(ended: Ended?, onClose: () -> Unit, onLeave: () -> Unit) {
-    val pal = LocalPalette.current
-    val ctx = LocalContext.current
-    val cp = CallPrefs.of(ctx)
-    val accent = pal.all.getOrNull(cp.accent) ?: pal.tiles[0]
-    val shape: Shape = KomaCorner(26.dp)
-    val fg = pal.onGround
-    val tone = fg.copy(alpha = 0.14f)
-    val number = ended?.number.orEmpty()
-    val hasNumber = number.isNotBlank()
-    var blocked by remember(number) { mutableStateOf(hasNumber && Blocking.available(ctx) && Blocking.isBlocked(ctx, number)) }
-    Column(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Row(Modifier.clip(KomaPill).background(fg.copy(alpha = 0.1f)).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(fg.copy(alpha = 0.5f)))
-                BasicText("CALL ENDED", style = monoStyle(fg.copy(alpha = 0.85f), 12, bold = true))
-            }
-            if (ended != null) {
-                Spacer(Modifier.height(18.dp))
-                CallAvatar(ended.title, null, null, 112.dp, accent, false)
-                BasicText(ended.title, style = dispStyle(fg, 34).copy(textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                if (hasNumber && ended.title != number) BasicText(number, style = bodyStyle(fg.copy(alpha = 0.7f), 16), modifier = Modifier.padding(top = 6.dp))
-                BasicText(if (ended.seconds > 0) "TALKED FOR ${clock(ended.seconds)}" else "NOT CONNECTED", style = monoStyle(fg.copy(alpha = 0.55f), 11, bold = true), modifier = Modifier.padding(top = 10.dp))
-            }
-        }
-        if (hasNumber) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CallBtn("phone", "CALL AGAIN", true, true, shape, accent, pal.ink, tone, fg, Modifier.weight(1f)) { PhoneLaunch.dial(ctx, number) }
-                CallBtn("vcam", "VIDEO", false, true, shape, accent, pal.ink, tone, fg, Modifier.weight(1f)) { PhoneEdit.video(ctx, number) }
-                CallBtn("bubble", "MESSAGE", false, true, shape, accent, pal.ink, tone, fg, Modifier.weight(1f)) { PhoneEdit.message(ctx, number) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CallBtn("person", if (ended?.known == true) "CONTACT" else "ADD", false, true, shape, accent, pal.ink, tone, fg, Modifier.weight(1f)) {
-                    PhoneLaunch.open(ctx, if (ended?.known == true) "contacts" else "keypad", if (ended?.known == true) null else number)
-                    onLeave()
-                }
-                CallBtn("lock", if (blocked) "UNBLOCK" else "BLOCK", blocked, Blocking.available(ctx), shape, accent, pal.ink, tone, fg, Modifier.weight(1f)) {
-                    val ok = if (blocked) Blocking.unblockNumber(ctx, number) else Blocking.block(ctx, number)
-                    if (ok) blocked = !blocked
-                }
-                CallBtn("clock", "HISTORY", false, true, shape, accent, pal.ink, tone, fg, Modifier.weight(1f)) { PhoneLaunch.open(ctx, "recents"); onLeave() }
-            }
-        }
-        Pill("CLOSE", fg.copy(alpha = 0.14f), fg, Modifier.fillMaxWidth(), height = 52) { onClose() }
-    }
-}
-
-
 /** What Koma knows about a number that is not a contact. */
 @Composable
-private fun InfoCard(m: CallMeta, fg: Color) {
+internal fun InfoCard(m: CallMeta, fg: Color) {
     val s = m.stats
     Column(
         Modifier.padding(top = 18.dp).clip(KomaCorner(20.dp)).background(fg.copy(alpha = 0.08f)).border(1.dp, fg.copy(alpha = 0.1f), KomaCorner(20.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
@@ -711,7 +691,7 @@ private fun InfoCard(m: CallMeta, fg: Color) {
 
 // ---- Layouts: the call screen in the clock's ring styles -----------------------------------------
 
-private fun numberLine(m: CallMeta?) = if (m != null && m.name.isNotBlank() && m.number.isNotBlank()) m.number else null
+internal fun numberLine(m: CallMeta?) = if (m != null && m.name.isNotBlank() && m.number.isNotBlank()) m.number else null
 
 /** Quiet: left-aligned, the name as the one big thing. */
 @Composable
@@ -734,12 +714,12 @@ private fun IdentityQuiet(mod: Modifier, m: CallMeta?, stateText: String, fg: Co
 private fun IdentityTiles(mod: Modifier, m: CallMeta?, stateText: String, fg: Color, accent: Color, onAccent: Color, infoCard: Boolean, showAvatar: Boolean, compact: Boolean, blur: ImageBitmap?) {
     val ink = if (blur != null) Color.White else onAccent
     Column(mod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().weight(1f).clip(KomaCorner(26.dp)).background(accent)) {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(KomaCorner(28.dp)).background(accent)) {
             if (blur != null) {
                 Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
             }
-            if (showAvatar) Box(Modifier.padding(20.dp).clip(KomaCorner(26.dp)).background(ink.copy(alpha = 0.18f)).padding(4.dp)) { Avatar(m?.title ?: "", m?.photo, 76.dp, m?.photoFull) }
+            if (showAvatar) Box(Modifier.padding(20.dp).size(80.dp).clip(KomaCorner(26.dp)), contentAlignment = Alignment.Center) { Avatar(m?.title ?: "", m?.photo, 80.dp, m?.photoFull) }
             Column(Modifier.align(Alignment.BottomStart).padding(start = 22.dp, end = 22.dp, bottom = 24.dp)) {
                 BasicText(stateText, style = monoStyle(ink.copy(alpha = 0.8f), 12, bold = true))
                 Spacer(Modifier.height(8.dp))
@@ -758,7 +738,10 @@ private fun IdentitySplit(mod: Modifier, m: CallMeta?, stateText: String, fg: Co
     Column(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = if (compact) Arrangement.Top else Arrangement.Center) {
         BasicText(stateText, style = monoStyle(accent, 13, bold = true))
         Spacer(Modifier.height(18.dp))
-        BasicText(m?.title ?: "…", style = dispStyle(fg, if (compact) 30 else 52, -0.04f).copy(textAlign = TextAlign.Center), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        // A long number has no spaces to break at, so the type gets smaller with it instead of wrapping in the middle.
+        val title = m?.title ?: "…"
+        val size = if (compact) 30 else if (' ' in title) 52 else (52 - (title.length - 8).coerceAtLeast(0) * 3).coerceIn(32, 52)
+        BasicText(title, style = dispStyle(fg, size, -0.04f).copy(textAlign = TextAlign.Center), maxLines = 3, softWrap = ' ' in title, overflow = TextOverflow.Ellipsis)
         numberLine(m)?.let { BasicText(it, style = bodyStyle(fg.copy(alpha = 0.7f), 16), modifier = Modifier.padding(top = 8.dp)) }
         if (m?.region != null) BasicText(m.region.uppercase(), style = monoStyle(fg.copy(alpha = 0.5f), 10, bold = true), modifier = Modifier.padding(top = 8.dp))
         if (infoCard && m != null && !m.known && !m.hidden && !compact) InfoCard(m, fg)
@@ -796,16 +779,55 @@ private fun IdentityOrbit(mod: Modifier, m: CallMeta?, stateText: String, timer:
     }
 }
 
+/** A full-width block at the bottom of the Split call screen, built like the alarm's: a mono line over a big word, flush left. */
+@Composable
+private fun SplitBlock(sub: String, title: String, fill: Color, ink: Color, height: Dp, navPad: Boolean, titleSize: Int = 52, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(fill).clickable(onClick = onClick).then(if (navPad) Modifier.navigationBarsPadding() else Modifier).height(height).padding(start = 28.dp, bottom = if (height < 120.dp) 18.dp else 24.dp),
+        verticalArrangement = Arrangement.Bottom,
+    ) {
+        BasicText(sub, style = monoStyle(ink.copy(alpha = 0.65f), 11, bold = true))
+        BasicText(title, style = dispStyle(ink, titleSize), maxLines = 1)
+    }
+}
+
 /** Answering a ringing call with two blocks: side by side (tiles) or one above the other (split). */
 @Composable
 private fun AnswerBlocks(video: Boolean, stacked: Boolean, accent: Color, onAccent: Color, onAnswer: () -> Unit, onDecline: () -> Unit) {
     val answer = if (video) "ANSWER VIDEO" else "ANSWER"
-    if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ActionCard(answer, "TAP TO PICK UP", accent, onAccent, Modifier.fillMaxWidth().height(104.dp), 30, onAnswer)
-        ActionCard("DECLINE", "TAP TO REJECT", Decline, Color.White, Modifier.fillMaxWidth().height(104.dp), 30, onDecline)
-    } else Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ActionCard("DECLINE", "", Decline, Color.White, Modifier.weight(1f).fillMaxSize(), 26, onDecline)
-        ActionCard(answer, "", accent, onAccent, Modifier.weight(1.3f).fillMaxSize(), 26, onAnswer)
+    if (stacked) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CallAction(answer, "TAP TO PICK UP", if (video) "vcam" else "phone", false, true, accent, onAccent, Modifier.fillMaxWidth().height(88.dp), onAnswer)
+        CallAction("DECLINE", "TAP TO REJECT", "phone", true, true, Decline, Color.White, Modifier.fillMaxWidth().height(88.dp), onDecline)
+    } else Row(Modifier.fillMaxWidth().height(108.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        CallAction("DECLINE", "", "phone", true, false, Decline, Color.White, Modifier.weight(1f).fillMaxSize(), onDecline)
+        CallAction(answer, "", if (video) "vcam" else "phone", false, false, accent, onAccent, Modifier.weight(1.3f).fillMaxSize(), onAnswer)
+    }
+}
+
+/** An answer or decline block: a small squircle chip with the phone on it beside (or above) the label, and a gentle press. */
+@Composable
+private fun CallAction(title: String, sub: String, glyph: String, hangUp: Boolean, row: Boolean, fill: Color, ink: Color, modifier: Modifier, onClick: () -> Unit) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val down by press.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (down) 0.97f else 1f, androidx.compose.animation.core.tween(120), label = "callAction")
+    val chip: @Composable () -> Unit = {
+        Box(Modifier.size(44.dp).clip(KomaCorner(16.dp)).background(ink.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.graphicsLayer { rotationZ = if (hangUp) 135f else 0f }) { Glyph(glyph, ink, 24.dp, 2.2f, filled = glyph == "phone") }
+        }
+    }
+    val label: @Composable (Alignment.Horizontal) -> Unit = { h ->
+        Column(horizontalAlignment = h) {
+            BasicText(title, style = dispStyle(ink, 22), maxLines = 1)
+            if (sub.isNotEmpty()) BasicText(sub, style = monoStyle(ink.copy(alpha = 0.65f), 9, bold = true), modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+    Box(
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(KomaCorner(28.dp)).background(fill)
+            .clickable(interactionSource = press, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (row) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { chip(); label(Alignment.Start) }
+        else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { chip(); label(Alignment.CenterHorizontally) }
     }
 }
 
@@ -815,7 +837,7 @@ private fun EndControl(layout: String, fg: Color, onEnd: () -> Unit) {
     val pal = LocalPalette.current
     when (layout) {
         "tiles" -> OutlineAction("END CALL", Mid, 84.dp, 28, fg, Decline, "close")  { onEnd() }
-        "split" -> ActionCard("END CALL", "TAP TO HANG UP", Decline, Color.White, Modifier.fillMaxWidth().height(104.dp), 30, onEnd)
+        "split" -> CallAction("END CALL", "TAP TO HANG UP", "phone", true, true, Decline, Color.White, Modifier.fillMaxWidth().height(88.dp), onEnd)
         "orbit" -> OutlineAction("END CALL", KomaPill, 64.dp, 20, fg) { onEnd() }
         else -> SlideTrack("SLIDE TO END CALL", "close", reverse = false, knobBg = pal.onGround, knobInk = pal.ground, onDone = onEnd)
     }

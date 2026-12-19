@@ -206,7 +206,26 @@ object ContactStore {
      * What each contact can be found by besides their name and numbers: emails, websites, company, job title, nickname, address, note and relatives,
      * all in lower case, keyed by contact id. One query for every contact, so searching never reads the database again.
      */
+    @Volatile private var indexStamp = ""
+    @Volatile private var indexCache: Map<Long, String> = emptyMap()
+
+    /** Changes whenever a contact is added, removed or edited, so the search index is only rebuilt when it must be. */
+    private fun contactsStamp(ctx: Context): String = try {
+        ctx.contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.CONTACT_LAST_UPDATED_TIMESTAMP), null, null, "${ContactsContract.Contacts.CONTACT_LAST_UPDATED_TIMESTAMP} DESC")?.use {
+            "${it.count}:" + if (it.moveToFirst()) it.getLong(0) else 0L
+        } ?: ""
+    } catch (e: Exception) { "" }
+
     fun searchIndex(ctx: Context): Map<Long, String> {
+        val stamp = contactsStamp(ctx)
+        if (stamp.isNotEmpty() && stamp == indexStamp) return indexCache
+        val built = buildSearchIndex(ctx)
+        indexCache = built
+        indexStamp = stamp
+        return built
+    }
+
+    private fun buildSearchIndex(ctx: Context): Map<Long, String> {
         val out = HashMap<Long, StringBuilder>()
         try {
             val mimes = arrayOf(Email.CONTENT_ITEM_TYPE, Website.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE, Nickname.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE, Relation.CONTENT_ITEM_TYPE, StructuredName.CONTENT_ITEM_TYPE)

@@ -132,6 +132,7 @@ class CallPrefs(private val sp: SharedPreferences) {
     val blockSpam: Boolean get() = sp.getBoolean("call_block_spam", true)
     val pill: Boolean get() = sp.getBoolean("call_pill", true)
     val keyHaptic: String get() = sp.getString("key_haptic", "light") ?: "light"
+    val videoVia: String get() = sp.getString("video_via", "auto") ?: "auto"
     val declines: List<String> get() = PhoneLogic.decodeDeclines(sp.getString("call_declines", "") ?: "")
     val layout: String get() = sp.getString("call_layout", "classic") ?: "classic"
     val accent: Int get() = sp.getInt("call_accent", -1)

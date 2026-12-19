@@ -158,6 +158,7 @@ fun ListRow(
     tint: Color? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val pal = LocalPalette.current
     Row(
@@ -168,7 +169,10 @@ fun ListRow(
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (glyph != null) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(12.dp))
+        } else if (glyph != null) {
             GlyphIcon(glyph, 34.dp, tint ?: pal.tiles[0], pal.ink, pal.onGround)
             Spacer(Modifier.width(12.dp))
         }
@@ -852,11 +856,11 @@ fun RestoreRow(title: String, caption: String, onRestore: () -> Unit, onDelete: 
 }
 
 /**
- * A bottom sheet. On a screen with a bottom pill it floats above the pill as a card and only lightly dims the page; elsewhere it sits on the bottom edge over a dimmed screen. Tapping outside closes it.
+ * A bottom sheet. It floats as a card above the bottom of the screen (above the nav pill when there is one) like every Koma popup; pass float = false only for a sheet that must sit on the bottom edge. Tapping outside closes it.
  * [header] stays fixed at the top and [footer] fixed at the bottom while the content between them scrolls.
  */
 @Composable
-fun Sheet(onDismiss: () -> Unit, float: Boolean = false, header: (@Composable ColumnScope.() -> Unit)? = null, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismiss: () -> Unit, float: Boolean = true, header: (@Composable ColumnScope.() -> Unit)? = null, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val pal = LocalPalette.current
     val none = remember { MutableInteractionSource() }
     // With a bottom pill on screen the sheet floats just above it, as a card, and barely dims the page; without one it sits on the bottom edge.
