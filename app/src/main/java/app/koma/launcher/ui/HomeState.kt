@@ -365,6 +365,8 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
     val calendarGranted: Boolean get() = permissionTick >= 0 && CalendarRepo.granted(context)
     val locationGranted: Boolean get() = permissionTick >= 0 && WeatherRepo.granted(context)
     val contactsGranted: Boolean get() = permissionTick >= 0 && Device.contactsGranted(context)
+    /** Koma may draw over other apps (for the small call pill). */
+    val overlayGranted: Boolean get() = permissionTick >= 0 && app.koma.launcher.data.CallPill.allowed(context)
 
     /** Koma may read text messages. */
     val smsGranted: Boolean get() = permissionTick >= 0 && app.koma.launcher.data.SmsRole.canRead(context)

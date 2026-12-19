@@ -40,6 +40,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- The small call pill that floats over another app while you are on a call. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
@@ -319,6 +321,14 @@
             </intent-filter>
         </service>
         <receiver android:name=".data.CallActionReceiver" android:exported="false" />
+        <!-- Answers a call from its notification without a window of its own, so the app in front stays where it is. -->
+        <activity
+            android:name=".CallAnswerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Lets browsers and other apps pin a shortcut to Koma: "Install app" and "Add to Home screen". -->
         <activity
             android:name=".PinShortcutActivity"

@@ -145,15 +145,22 @@ object CallCenter {
         }
     }
 
-    /** Joins two calls into a conference. The network decides when this is possible, so a refusal is explained rather than ignored. */
+    /**
+     * Joins calls into a conference: the two calls in use, or a call and a conference already running (so a third and fourth person can be added in turn).
+     * The network decides when this is possible, so a refusal is explained rather than ignored.
+     */
     fun merge(ctx: Context, call: Call) {
-        val caps = call.details.callCapabilities
-        val partner = call.conferenceableCalls.firstOrNull() ?: visible().firstOrNull { it !== call && call in it.conferenceableCalls }
-        when {
-            (caps and Call.Details.CAPABILITY_MERGE_CONFERENCE) != 0 -> call.mergeConference()
-            partner != null -> call.conference(partner)
-            else -> toast(ctx, "Both calls have to be connected, one on hold, to join them. Your network may not allow conference calls.")
+        val all = visible()
+        // A call that offers to merge does it itself (usually the one that is in use).
+        val merger = (listOf(call) + all.filter { it !== call }).firstOrNull { (it.details.callCapabilities and Call.Details.CAPABILITY_MERGE_CONFERENCE) != 0 }
+        if (merger != null) { merger.mergeConference(); return }
+        // Otherwise any call that can be conferenced with another one.
+        for (a in listOf(call) + all.filter { it !== call }) {
+            val partner = a.conferenceableCalls.firstOrNull() ?: continue
+            a.conference(partner)
+            return
         }
+        toast(ctx, "Both calls have to be connected, one on hold, to join them. Your network may not allow conference calls.")
     }
 
     private val callback = object : Call.Callback() {
@@ -260,7 +267,7 @@ object CallCenter {
         // A call that rang and was never picked up (missed, declined, dropped by the caller) just ends: no page to say so.
         val incoming = rang.remove(call) || (Build.VERSION.SDK_INT >= 29 && call.details.callDirection == Call.Details.DIRECTION_INCOMING)
         val missed = incoming && connected <= 0
-        if (calls.isEmpty()) CallRecorder.stop()
+        if (calls.isEmpty()) { CallRecorder.stop(); CallPill.hide() }
         if (calls.isEmpty() && screenShown && !missed) {
             ended.value = Ended(m?.title.orEmpty(), secs, System.currentTimeMillis(), m?.number.orEmpty(), m?.known == true)
         }
@@ -270,6 +277,7 @@ object CallCenter {
 
     /** Opens the call screen over whatever is on the phone, or over the lock screen. */
     fun showScreen(ctx: Context, answer: Boolean = false) {
+        CallPill.hide()
         try {
             ctx.startActivity(CallNotes.screenIntent(ctx).also { if (answer) it.putExtra(KomaAppActivity.EXTRA_ANSWER, true) })
         } catch (e: Exception) {
@@ -453,7 +461,7 @@ object CallNotes {
         val title = m?.title ?: "Incoming call"
         val person = Person.Builder().setName(title).setImportant(true).build()
         val open = PendingIntent.getActivity(ctx, 1, screenIntent(ctx), FLAGS)
-        val answer = PendingIntent.getActivity(ctx, 2, screenIntent(ctx).putExtra(KomaAppActivity.EXTRA_ANSWER, true), FLAGS)
+        val answer = PendingIntent.getActivity(ctx, 2, Intent(ctx, app.koma.launcher.CallAnswerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), FLAGS)
         val decline = PendingIntent.getBroadcast(ctx, 3, Intent(ctx, CallActionReceiver::class.java).setAction(CallActionReceiver.DECLINE), FLAGS)
         val video = VideoProfile.isVideo(call.details.videoState)
         fun build(styled: Boolean) = NotificationCompat.Builder(ctx, CH_IN)

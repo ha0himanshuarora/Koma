@@ -3,7 +3,6 @@ package app.koma.launcher.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val letters = mapOf('2' to "ABC", '3' to "DEF", '4' to "GHI", '5' to "JKL", '6' to "MNO", '7' to "PQRS", '8' to "TUV", '9' to "WXYZ", '0' to "+")
+
+/** The short vibration of a key under a finger, as far as the "Key vibration" setting allows (off, light or strong). Shared by the keypad and the calculator. */
+internal fun keyBuzz(view: android.view.View) {
+    when (app.koma.launcher.data.CallPrefs.of(view.context).keyHaptic) {
+        "light" -> view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        "strong" -> view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.LONG_PRESS)
+    }
+}
 
 /**
  * The twelve keys, used by the Phone app's keypad and by the keypad in a call. A key fills with the accent colour and
@@ -69,20 +76,14 @@ private fun RowScope.Key(
     val down by rememberUpdatedState(onDown)
     val up by rememberUpdatedState(onUp)
     val long by rememberUpdatedState(onLongZero)
-    val shape = KomaCorner(24.dp)
+    // The same key as the calculator's: a soft box on the card colour, with the digit in the body face.
+    val shape = KomaCorner(50)
     val view = androidx.compose.ui.platform.LocalView.current
-    val ctx = view.context
-    // The setting is read at each press, so changing it takes effect at once.
-    fun buzz() {
-        when (app.koma.launcher.data.CallPrefs.of(ctx).keyHaptic) {
-            "light" -> view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-            "strong" -> view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.LONG_PRESS)
-        }
-    }
+    fun buzz() = keyBuzz(view)
     Column(
         Modifier.weight(1f).height(keyHeight)
             .graphicsLayer { scaleX = 1f - 0.05f * t; scaleY = 1f - 0.05f * t }
-            .clip(shape).background(accent.copy(alpha = 0.5f * t).compositeOver(tile)).border(1.dp, ink.copy(alpha = 0.07f), shape)
+            .clip(shape).background(accent.copy(alpha = 0.5f * t).compositeOver(tile))
             .pointerInput(k) {
                 detectTapGestures(
                     onPress = { pressed = true; buzz(); down?.invoke(k); tryAwaitRelease(); pressed = false; up?.invoke(k) },
@@ -93,7 +94,7 @@ private fun RowScope.Key(
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         // The asterisk is drawn high in its line, so it is nudged down to sit level with the digits.
-        BasicText(k.toString(), style = dispStyle(ink, 30), modifier = if (k == '*') Modifier.offset(y = 7.dp) else Modifier)
+        BasicText(k.toString(), style = bodyStyle(ink, 28, medium = true), modifier = if (k == '*') Modifier.offset(y = 7.dp) else Modifier)
         if (showLetters) BasicText(letters[k] ?: " ", style = monoStyle(ink.copy(alpha = 0.45f), 8, bold = true), maxLines = 1)
     }
 }

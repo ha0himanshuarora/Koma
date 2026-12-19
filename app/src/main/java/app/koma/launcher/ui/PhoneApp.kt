@@ -95,6 +95,7 @@ import app.koma.launcher.data.PhoneLogic
 import app.koma.launcher.data.PhoneSims
 import app.koma.launcher.data.Sim
 import app.koma.launcher.data.ContactStore
+import app.koma.launcher.data.Duplicates
 import app.koma.launcher.data.PhoneRole
 import androidx.compose.runtime.LaunchedEffect
 import app.koma.launcher.data.Contact
@@ -113,9 +114,13 @@ import kotlin.math.abs
 private class PhoneSnapshot(
     val book: PhoneBook, val calls: List<CallGroup>, val all: List<CallEntry>,
     val groups: List<ContactStore.GroupInfo> = emptyList(), val members: Map<Long, Set<Long>> = emptyMap(),
+    /** Lower-case emails, websites, company and the like, by contact id, for searching. */
+    val extra: Map<Long, String> = emptyMap(),
 )
 
 /** A contact being created or changed in the editor. */
+/** A contact being saved that looks like one already saved: what was typed, and the saved contacts it matches. */
+private class DupAsk(val e: EditorState, val d: ContactDraft, val matches: List<Duplicates.Member>, val sameName: Boolean)
 private class EditorState(val contactId: Long?, val draft: ContactDraft, val title: String, val name: String = "", val photoUri: String? = null)
 
 private sealed interface PhoneItem
@@ -159,6 +164,7 @@ fun PhoneApp(state: HomeState) {
     var openId by remember { mutableStateOf<Long?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var editor by remember { mutableStateOf<EditorState?>(null) }
+    var dupAsk by remember { mutableStateOf<DupAsk?>(null) }
     var callerFor by remember { mutableStateOf<String?>(null) }
     var addMenu by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<String?>(null) }
@@ -204,7 +210,7 @@ fun PhoneApp(state: HomeState) {
             value = withContext(Dispatchers.IO) {
                 val book = PhoneData.contacts(ctx, byLast)
                 val rec = PhoneData.recents(ctx)
-                PhoneSnapshot(book, PhoneData.group(rec, fold = fold), rec, ContactStore.groups(ctx), ContactStore.membership(ctx))
+                PhoneSnapshot(book, PhoneData.group(rec, fold = fold), rec, ContactStore.groups(ctx), ContactStore.membership(ctx), ContactStore.searchIndex(ctx))
             }
             sleepOrResume(30_000L)
         }
@@ -272,11 +278,31 @@ fun PhoneApp(state: HomeState) {
             else { editorPhoto = null; editor = EditorState(c.id, if (add != null) d.withNumber(add) else d, if (add != null) "Add number" else "Edit contact", c.name, c.photoFull ?: c.photo) }
         }
     }
-    fun saveEditor(e: EditorState, d: ContactDraft) {
+    /** Saves the editor. Unless [checked], a contact that looks like one already saved is first put to the person: merge or keep apart. */
+    fun saveEditor(e: EditorState, d: ContactDraft, checked: Boolean = false, mergeWith: List<Duplicates.Member> = emptyList(), keepNewName: Boolean = false) {
         scope.launch {
+            if (!checked) {
+                val found = withContext(Dispatchers.IO) {
+                    // An edit only asks about matches it has just created, not about duplicates that were already there.
+                    val before = if (e.contactId != null) Duplicates.matchesFor(ctx, e.draft, e.contactId).map { it.id }.toSet() else emptySet()
+                    Duplicates.matchesFor(ctx, d, e.contactId).filter { it.id !in before }
+                }
+                if (found.isNotEmpty()) { dupAsk = DupAsk(e, d, found, Duplicates.sameName(found.first().name, d.displayName)); return@launch }
+            }
             val photo = editorPhoto
             val ok = withContext(Dispatchers.IO) {
-                val id = if (e.contactId == null) ContactStore.create(ctx, d) else if (ContactStore.update(ctx, e.contactId, d)) e.contactId else null
+                var id: Long? = null
+                if (mergeWith.isEmpty()) id = if (e.contactId == null) ContactStore.create(ctx, d) else if (ContactStore.update(ctx, e.contactId, d)) e.contactId else null
+                else if (e.contactId == null) {
+                    // Nothing new is made: what was typed is folded into the saved contact, and any other copies of it are removed.
+                    val target = mergeWith.first()
+                    if (Duplicates.merge(ctx, target.id, mergeWith.drop(1), extra = d, useExtraName = keepNewName)) id = target.id
+                } else if (ContactStore.update(ctx, e.contactId, d)) {
+                    val me = Duplicates.Member(e.contactId, d.displayName, d.phones.map { it.value }, null)
+                    // Keeping this contact's name keeps this contact; keeping the saved name keeps the first saved one.
+                    if (keepNewName) { if (Duplicates.merge(ctx, e.contactId, mergeWith)) id = e.contactId }
+                    else if (Duplicates.merge(ctx, mergeWith.first().id, mergeWith.drop(1) + me)) id = mergeWith.first().id
+                }
                 if (id != null && photo != null) {
                     val toPhone = PhoneEdit.setPhoto(ctx, Contact(id, PhoneEdit.lookupKey(ctx, id), "", emptyList(), false, null), photo)
                     if (!toPhone) withContext(Dispatchers.Main) { Toast.makeText(ctx, "Photo kept in Koma only", Toast.LENGTH_SHORT).show() }
@@ -336,6 +362,36 @@ fun PhoneApp(state: HomeState) {
                 onSave = { saveEditor(ed, it) },
                 onDelete = ed.contactId?.let { id -> { state.confirm("Delete ${ed.name.ifBlank { "this contact" }}?", "Deleted contacts go to the trash in Phone settings for 30 days, then are gone for good.") { deleteContact(id) } } },
             )
+            dupAsk?.let { q ->
+                val first = q.matches.first()
+                val mine = q.d.displayName.ifBlank { "this contact" }
+                Sheet(onDismiss = { dupAsk = null }, float = true) {
+                    BasicText(if (q.sameName) "Already in your contacts" else "This number is already saved", style = dispStyle(pal.onGround, 22))
+                    BasicText(
+                        if (q.sameName) "A contact called ${first.name} exists. Merge them to keep every number in one contact (the extra copies are deleted for good), or keep them apart."
+                        else "It belongs to ${first.name}. Merge them and choose which name to keep (the extra copies are deleted for good), or keep them apart.",
+                        style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14),
+                    )
+                    Group {
+                        q.matches.forEach { m ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Avatar(m.name, m.photo, 40.dp)
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    BasicText(m.name, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    BasicText(m.numbers.joinToString("  ·  "), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                    fun go(keepNew: Boolean?) { dupAsk = null; if (keepNew == null) saveEditor(q.e, q.d, checked = true) else saveEditor(q.e, q.d, checked = true, mergeWith = q.matches, keepNewName = keepNew) }
+                    if (q.sameName) Pill("MERGE INTO ${first.name.uppercase()}", pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 48) { go(false) }
+                    else {
+                        Pill("MERGE · KEEP ${first.name.uppercase()}", pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 48) { go(false) }
+                        Pill("MERGE · KEEP ${mine.uppercase()}", pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 48) { go(true) }
+                    }
+                    Pill("KEEP SEPARATE", surfaceColor(0.12f), pal.onGround, Modifier.fillMaxWidth(), height = 48) { go(null) }
+                }
+            }
             if (toCrop != null) PhotoCrop(toCrop, pal, onCancel = { cropBmp = null }) { square ->
                 cropBmp = null
                 editorPhoto = square
@@ -579,6 +635,16 @@ private fun SimSheet(state: HomeState, number: String, who: String, name: String
     }
 }
 
+/** True when [q] fits the contact: every word of it appears in the name, email, website, company, nickname, address or note, or its digits are part of a number. */
+private fun contactMatches(c: Contact, snap: PhoneSnapshot, q: String): Boolean {
+    val digits = q.filter { it.isDigit() }
+    val numeric = digits.isNotEmpty() && q.all { it.isDigit() || it.isWhitespace() || it == '+' || it == '-' || it == '(' || it == ')' }
+    // Something that looks like a phone number is looked for in the numbers; anything else in the name and the other details.
+    if (numeric) return c.numbers.any { n -> n.filter { it.isDigit() }.contains(digits) }
+    val hay = c.name.lowercase() + " " + snap.extra[c.id].orEmpty()
+    return q.lowercase().split(' ').filter { it.isNotEmpty() }.all { it in hay }
+}
+
 private fun buildItems(snap: PhoneSnapshot, tab: Int, q: String, group: String? = null): List<PhoneItem> {
     val out = ArrayList<PhoneItem>()
     if (tab == 0) {
@@ -588,9 +654,9 @@ private fun buildItems(snap: PhoneSnapshot, tab: Int, q: String, group: String? 
         val digitsQ = q.filter { it.isDigit() }
         for (g in snap.calls) {
             if (q.isNotEmpty()) {
-                val who = snap.book.find(g.first.number)?.name.orEmpty()
+                val person = snap.book.find(g.first.number)
                 val n = g.first.number
-                if (!who.contains(q, ignoreCase = true) && !n.contains(q) && !(digitsQ.isNotEmpty() && n.filter { it.isDigit() }.contains(digitsQ))) continue
+                if (!(person?.let { contactMatches(it, snap, q) } ?: false) && !g.first.name.contains(q, ignoreCase = true) && !n.contains(q) && !(digitsQ.isNotEmpty() && n.filter { it.isDigit() }.contains(digitsQ))) continue
             }
             val d = PhoneData.dayLabel(g.first.date)
             if (d != day) { flush(); out += Head(d); day = d }
@@ -610,7 +676,7 @@ private fun buildItems(snap: PhoneSnapshot, tab: Int, q: String, group: String? 
     var letter = ' '
     var run = ArrayList<Entry>()
     for (c in snap.book.contacts) {
-        if (q.isNotEmpty() && !c.name.contains(q, ignoreCase = true) && !(digits.isNotEmpty() && c.numbers.any { n -> n.filter { it.isDigit() }.contains(digits) })) continue
+        if (q.isNotEmpty() && !contactMatches(c, snap, q)) continue
         if (inGroup != null && snap.members[c.id].orEmpty().none { it in inGroup }) continue
         val l = c.name.firstOrNull { it.isLetter() }?.uppercaseChar() ?: '#'
         if (l != letter) {
@@ -861,6 +927,8 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
     val top = all.firstOrNull()
     val topNumber = top?.let { matchedNumber(it, typed) }.orEmpty()
     // The best match is filled in first; once the display already shows its number (or nothing fits), call rings.
+    // A number that is already in the contacts needs no "add" button.
+    val saved = remember(book, typed) { typed.any { it.isDigit() } && book.find(typed) != null }
     val fill = top != null && topNumber.isNotEmpty() && topNumber.filter { it.isDigit() } != typed.filter { it.isDigit() }
     fun go(video: Boolean) { if (fill) onTyped(topNumber) else if (video) onVideo(typed) else onCall(typed) }
     BackHandler(enabled = full) { full = false }
@@ -879,7 +947,7 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                 if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true), modifier = Modifier.padding(vertical = 10.dp))
                 else {
                     BasicText(typed, style = dispStyle(pal.onGround, if (typed.length > 13) 24 else 32), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                    if (!fill) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 30) { onAdd(typed) }
+                    if (!fill && !saved) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 30) { onAdd(typed) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(2f).height(52.dp).clip(KomaPill).background(surfaceColor(0.12f)).clickable { go(true) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -892,8 +960,9 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                         Spacer(Modifier.width(8.dp))
                         BasicText("CALL", style = monoStyle(pal.ink, 12, bold = true))
                     }
-                    Box(Modifier.weight(1f).height(52.dp).clip(KomaPill).pointerInput(typed) { detectTapGestures(onTap = { onTyped(typed.dropLast(1)) }, onLongPress = { onTyped("") }) }, contentAlignment = Alignment.Center) {
-                        if (typed.isNotEmpty()) Glyph("backspace", pal.onGround.copy(alpha = 0.7f), 24.dp, 1.8f)
+                    // Backspace only takes room once there is something to delete; until then Video and Call share the full width.
+                    if (typed.isNotEmpty()) Box(Modifier.weight(1f).height(52.dp).clip(KomaPill).pointerInput(typed) { detectTapGestures(onTap = { onTyped(typed.dropLast(1)) }, onLongPress = { onTyped("") }) }, contentAlignment = Alignment.Center) {
+                        Glyph("backspace", pal.onGround.copy(alpha = 0.7f), 24.dp, 1.8f)
                     }
                 }
             }
@@ -939,7 +1008,7 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                         if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true), modifier = Modifier.padding(bottom = 6.dp))
                         else {
                             BasicText(typed, style = dispStyle(pal.onGround, if (typed.length > 13) 26 else 36), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
-                            if (!fill) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 32) { onAdd(typed) }
+                            if (!fill && !saved) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 32) { onAdd(typed) }
                         }
                     }
                 }
@@ -964,11 +1033,11 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                             Spacer(Modifier.width(8.dp))
                             BasicText("CALL", style = monoStyle(pal.ink, 12, bold = true))
                         }
-                        Box(
+                        if (typed.isNotEmpty()) Box(
                             Modifier.weight(1f).height(keyH).clip(KomaPill)
                                 .pointerInput(typed) { detectTapGestures(onTap = { onTyped(typed.dropLast(1)) }, onLongPress = { onTyped("") }) },
                             contentAlignment = Alignment.Center,
-                        ) { if (typed.isNotEmpty()) Glyph("backspace", pal.onGround.copy(alpha = 0.7f), 26.dp, 1.8f) }
+                        ) { Glyph("backspace", pal.onGround.copy(alpha = 0.7f), 26.dp, 1.8f) }
                     }
                 }
             }

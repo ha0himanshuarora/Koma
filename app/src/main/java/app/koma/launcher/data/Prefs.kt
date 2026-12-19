@@ -202,6 +202,8 @@ class Prefs(sp: SharedPreferences) {
     var callBlockUnknown by Pref(sp, "call_block_unknown", false)
     /** Reject calls the network itself marks as spam (a name like "Spam Alert"). */
     var callBlockSpam by Pref(sp, "call_block_spam", true)
+    /** Answering from the notification while another app is open shows a small pill instead of the full call screen. */
+    var callPill by Pref(sp, "call_pill", true)
     /** How much the keypad vibrates under a finger: off, light or strong. */
     var keyHaptic by Pref(sp, "key_haptic", "light")
     /** The quick decline messages, one per line. Empty means the built-in ones. */

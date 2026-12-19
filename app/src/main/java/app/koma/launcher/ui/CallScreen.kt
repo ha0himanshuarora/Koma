@@ -131,6 +131,8 @@ internal fun CallLayer(activity: androidx.activity.ComponentActivity, onDone: (l
         activity.lifecycle.addObserver(watch)
         onDispose { activity.lifecycle.removeObserver(watch) }
     }
+    // The full screen and the small pill never show together: the pill goes only when this window is really in front, not while it waits behind another app.
+    LaunchedEffect(resumed, live) { if (resumed && live) app.koma.launcher.data.CallPill.hide() }
     DisposableEffect(ringingNow, resumed) {
         if (ringingNow && resumed && CallCenter.deviceIdle(ctx)) { CallCenter.coverShown = true; CallCenter.refreshNotes(ctx) }
         onDispose { if (CallCenter.coverShown) { CallCenter.coverShown = false; CallCenter.refreshNotes(ctx) } }
@@ -181,6 +183,10 @@ private fun cameraId(ctx: Context, front: Boolean): String? = try {
     null
 }
 
+/** True when the two calls are already one: one is in the conference of the other, or both are in the same conference. */
+private fun joined(a: Call, b: Call): Boolean =
+    a.parent === b || b.parent === a || (a.parent != null && a.parent === b.parent) || a in b.children || b in a.children
+
 @Composable
 private fun ActiveCall(call: Call, onClose: () -> Unit) {
     val pal = LocalPalette.current
@@ -190,7 +196,8 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
     CallCenter.rev.intValue
     val conf = call.details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
     val m = if (conf) CallMeta("", false, "Conference · ${call.children.size}", null, null, true, null, null, false) else CallCenter.meta[call]
-    val others = CallCenter.visible().filter { it !== call }
+    // Calls already joined to this one (in the same conference) are part of it, not other calls to swap with or merge.
+    val others = CallCenter.visible().filter { it !== call && !joined(call, it) }
     val audio = CallCenter.audio.value
     val state = call.callState
     val ringing = state == Call.STATE_RINGING
@@ -319,6 +326,10 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             BasicText(if (o.callState == Call.STATE_RINGING) "WAITING" else if (o.callState == Call.STATE_HOLDING) "ON HOLD" else "IN CALL", style = monoStyle(fg.copy(alpha = 0.6f), 9, bold = true))
                             BasicText(om?.title ?: "Call", style = bodyStyle(fg, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        // Two connected calls, one of them on hold, can be joined into one conference; each new call can be joined to it in turn.
+                        if ((o.callState == Call.STATE_HOLDING || o.callState == Call.STATE_ACTIVE) && (state == Call.STATE_HOLDING || state == Call.STATE_ACTIVE)) Pill("MERGE", fg.copy(alpha = 0.14f), fg, Modifier.padding(end = 6.dp), height = 34) {
+                            CallCenter.merge(ctx, call)
                         }
                         if (o.callState == Call.STATE_HOLDING || o.callState == Call.STATE_ACTIVE) Pill("SWAP", accent, onAccent, height = 34) {
                             CallCenter.switchTo(ctx, o)

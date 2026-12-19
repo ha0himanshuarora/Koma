@@ -202,6 +202,35 @@ object ContactStore {
         }
     }
 
+    /**
+     * What each contact can be found by besides their name and numbers: emails, websites, company, job title, nickname, address, note and relatives,
+     * all in lower case, keyed by contact id. One query for every contact, so searching never reads the database again.
+     */
+    fun searchIndex(ctx: Context): Map<Long, String> {
+        val out = HashMap<Long, StringBuilder>()
+        try {
+            val mimes = arrayOf(Email.CONTENT_ITEM_TYPE, Website.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE, Nickname.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE, Relation.CONTENT_ITEM_TYPE, StructuredName.CONTENT_ITEM_TYPE)
+            ctx.contentResolver.query(
+                Data.CONTENT_URI, arrayOf(Data.CONTACT_ID, Data.MIMETYPE, Data.DATA1, Data.DATA4, Data.DATA5, Data.DATA2, Data.DATA3),
+                "${Data.MIMETYPE} IN (${mimes.joinToString(",") { "?" }})", mimes, null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val b = out.getOrPut(c.getLong(0)) { StringBuilder() }
+                    val mime = c.getString(1)
+                    // Only text columns: for most kinds the other columns hold a type number. A name keeps its parts and the organization its title and department.
+                    val parts = when (mime) {
+                        Organization.CONTENT_ITEM_TYPE -> listOf(c.getString(2), c.getString(3), c.getString(4))
+                        StructuredName.CONTENT_ITEM_TYPE -> listOf(c.getString(2), c.getString(5), c.getString(6))
+                        else -> listOf(c.getString(2))
+                    }
+                    parts.forEach { if (!it.isNullOrBlank()) b.append(it.lowercase()).append(' ') }
+                }
+            }
+        } catch (e: Exception) {
+        }
+        return out.mapValues { it.value.toString() }
+    }
+
     // ---- writing ------------------------------------------------------------------------------------------
 
     private val kinds = arrayOf(

@@ -644,8 +644,13 @@ private fun RowScope.Key(label: String, kind: Int = 0, size: Int = 24, glyph: St
         kind == 3 || kind == 5 -> pal.onGround.copy(alpha = 0.85f)
         else -> pal.onGround
     }
+    val view = androidx.compose.ui.platform.LocalView.current
+    val tap by androidx.compose.runtime.rememberUpdatedState(onClick)
     Box(
-        Modifier.weight(weight).fillMaxHeight().clip(KomaCorner(50)).background(bg).clickable(enabled = enabled, onClick = onClick),
+        // Like the keypad, the key buzzes the moment a finger lands on it.
+        Modifier.weight(weight).fillMaxHeight().clip(KomaCorner(50)).background(bg).then(
+            if (enabled) Modifier.pointerInput(Unit) { detectTapGestures(onPress = { keyBuzz(view); tryAwaitRelease() }, onTap = { tap() }) } else Modifier
+        ),
         contentAlignment = Alignment.Center,
     ) {
         val a = if (enabled) 1f else 0.3f

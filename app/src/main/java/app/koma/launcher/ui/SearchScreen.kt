@@ -58,10 +58,14 @@ import kotlinx.coroutines.withContext
 
 /** One line of app search: an installed app, or one of Koma's own apps (never both). */
 internal class SearchApp(val label: String, val app: AppInfo?, val koma: KomaApp?) {
-    /** The text to rank for [q]: the name, or the keyword that matched when the name does not. */
-    fun matchText(q: String): String {
-        if (koma == null || AppMatch.rank(label, q) >= 0) return label
-        return koma.keywords.firstOrNull { AppMatch.rank(it, q) in 0..1 } ?: label
+    /**
+     * How well this line matches [q] (lower is better, -1 for none). A Koma app can also match on a keyword, but only for a
+     * longer query and always behind a name match, so a single letter does not put Koma settings first.
+     */
+    fun rank(q: String): Int {
+        val r = AppMatch.rank(label, q)
+        if (r >= 0 || koma == null || q.trim().length < 3) return r
+        return koma.keywords.minOfOrNull { k -> AppMatch.rank(k, q).let { if (it in 0..1) it + 3 else 99 } }?.takeIf { it < 99 } ?: -1
     }
 }
 
@@ -212,7 +216,8 @@ internal fun rememberSearch(state: HomeState, q: String, limit: Int? = null, rec
             // Koma's own apps that are flagged searchable sit among the installed ones and rank the same way.
             val usable = state.apps.filter { FocusEngine.allows(it.pkg) && it.pkg != pkg }.map { SearchApp(it.label, it, null) } +
                 komaApps(state).filter { it.searchable }.map { SearchApp(it.name, null, it) }
-            app.koma.launcher.data.AppMatch.filter(usable, q) { it.matchText(q) }.let { if (limit != null) it.take(limit) else it }.reversed()
+            usable.mapNotNull { a -> a.rank(q).let { if (it < 0) null else it to a } }
+                .sortedWith(compareBy({ it.first }, { it.second.label.lowercase() })).map { it.second }.let { if (limit != null) it.take(limit) else it }.reversed()
         }
     }
     val quick = remember(q) { Quick.answer(q) }

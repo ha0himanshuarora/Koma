@@ -97,7 +97,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                 Dropdown(listOf("recents" to "RECENTS", "contacts" to "CONTACTS", "keypad" to "KEYPAD", "messages" to "MESSAGES"), prefs.phoneTab.let { if (it == "favs") "contacts" else it }, "Open on") { prefs.phoneTab = it }
                 Dropdown(listOf("first" to "FIRST NAME", "last" to "LAST NAME"), prefs.phoneSort, "Sort contacts by") { prefs.phoneSort = it }
                 Dropdown(listOf("right" to "RIGHT", "left" to "LEFT"), prefs.sliderSide, "Scroll handle side") { prefs.sliderSide = it }
-                Dropdown(listOf("off" to "OFF", "light" to "LIGHT", "strong" to "STRONG"), prefs.keyHaptic, "Keypad vibration") { prefs.keyHaptic = it }
+                Dropdown(listOf("off" to "OFF", "light" to "LIGHT", "strong" to "STRONG"), prefs.keyHaptic, "Key vibration") { prefs.keyHaptic = it }
                 SwitchRow("Group repeated calls", "One line for the same number in a day", prefs.phoneGroup) { prefs.phoneGroup = it }
             }
             if (android.os.Build.VERSION.SDK_INT >= 36) {
@@ -109,6 +109,18 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                         "phone", t[1 % t.size],
                         onClick = { try { ctx.startActivity(Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { Toast.makeText(ctx, "Open Koma's notification settings and turn on Live notifications", Toast.LENGTH_LONG).show() } },
                         trailing = { if (live) BasicText("ALLOWED", style = monoStyle(pal.onGround, 11, bold = true)) else Pill("ALLOW", t[0], pal.ink, height = 32) { try { ctx.startActivity(Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { } } },
+                    )
+                }
+            }
+            Group("ANSWERING OVER AN APP", "Answering from the notification while you use another app shows a small pill with the name, the time and an end button, not the full call screen. Tap the pill to open the call screen.") {
+                SwitchRow("Small call pill", "Instead of the full screen when the phone is on and unlocked", prefs.callPill) { prefs.callPill = it }
+                if (prefs.callPill) {
+                    val over = state.overlayGranted
+                    ListRow(
+                        "Show over other apps", if (over) "Koma may show the pill over an app" else "Allow it in the phone's settings, or the full screen is used",
+                        "phone", t[2 % t.size],
+                        onClick = { if (!over) try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName))) } catch (e: Exception) { Toast.makeText(ctx, "Open Koma's app settings and allow display over other apps", Toast.LENGTH_LONG).show() } },
+                        trailing = { if (over) BasicText("ALLOWED", style = monoStyle(pal.onGround, 11, bold = true)) else Pill("ALLOW", t[0], pal.ink, height = 32) { try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName))) } catch (e: Exception) { } } },
                     )
                 }
             }

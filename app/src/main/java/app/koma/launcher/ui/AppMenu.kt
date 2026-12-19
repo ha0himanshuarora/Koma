@@ -329,7 +329,7 @@ fun AppSheet(state: HomeState, app: AppInfo, onClose: () -> Unit, onEdit: () -> 
     val hidden = app.key in state.hiddenKeys
     val onHome = state.tiles.any { it.kind == Kind.APP && it.arg == app.key }
     fun t(i: Int) = pal.tiles[i % pal.tiles.size]
-    Sheet(onDismiss = onClose, header = {
+    Sheet(onDismiss = onClose, float = true, header = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(state.icons, app, 44.dp, bg = pal.all[abs(app.key.hashCode()) % pal.all.size], ink = pal.ink, line = pal.onGround)
             Spacer(Modifier.width(14.dp))
