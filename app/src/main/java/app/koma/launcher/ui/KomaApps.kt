@@ -113,7 +113,7 @@ fun KomaApps(state: HomeState) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 HeaderSpace()
-                PageHero("BUILT IN", "Koma apps", "Made for the launcher. Nothing leaves your phone.", pal.tiles[0])
+                PageHero("BUILT IN", "Koma apps", "Built in. No account needed.", pal.tiles[0])
                 Box(Modifier.tourTarget("kapps_list")) {
                     Group {
                         apps.forEachIndexed { i, a ->

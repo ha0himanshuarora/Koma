@@ -239,7 +239,7 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
     WatchMessages { ms.reload() }
     if (!granted) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PageHero("BUILT IN", "Koma Messages", "Texts and picture messages, with notifications that open the conversation. Nothing leaves your phone.", pal.tiles[0])
+            PageHero("BUILT IN", "Koma Messages", "Texts and picture messages.", pal.tiles[0])
             ListRow("Allow messages", "To read and send texts", "chat", pal.tiles[1 % pal.tiles.size], onClick = { state.request(*messagePermissions) },
                 trailing = { Pill("ALLOW", pal.tiles[0], pal.ink, height = 32) { state.request(*messagePermissions) } })
             if (SmsRole.requestIntent(ctx) != null) ListRow("Make Koma your messaging app", "To send and receive here", "check", pal.tiles[2 % pal.tiles.size], onClick = setUp,
@@ -306,7 +306,7 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalHeaderInset.current, bottom = LocalFooterInset.current + (if (ms.selecting) 84.dp else 0.dp)), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             if (!isDefault) item("role") {
-                Box(Modifier.padding(bottom = 8.dp)) { RoleCard(pal, "Koma reads your texts, but it needs to be your messaging app to send and receive them.", onSetUp = { setUp() }, title = "MAKE KOMA YOUR MESSAGING APP") }
+                Box(Modifier.padding(bottom = 8.dp)) { RoleCard(pal, "Koma has to be your messaging app to send and receive texts.", onSetUp = { setUp() }, title = "MAKE KOMA YOUR MESSAGING APP") }
             }
             item("search") { SearchField(ms.query, { ms.query = it }, "Search messages", Modifier.padding(bottom = 10.dp)) }
             if (q.isNotEmpty()) item("found") { ListHead(if (list.isEmpty()) "NO MATCHES" else "${list.size} ${if (list.size == 1) "CONVERSATION" else "CONVERSATIONS"} MATCH") }

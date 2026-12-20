@@ -188,7 +188,7 @@ private fun Hub(state: HomeState) {
             Group("CARDS") {
                 ListRow("Calendar", "", "cal", t[1 % t.size], onClick = { go("calendar") })
                 ListRow("Weather", "", "sun", t[2 % t.size], onClick = { go("weather") })
-                ListRow("Search", (Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: "") + ", swipe up to search", "search", t[4 % t.size], onClick = { go("search") })
+                ListRow("Search", (Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: ""), "search", t[4 % t.size], onClick = { go("search") })
             }
         }
         Group("SYSTEM") {
@@ -217,7 +217,7 @@ private fun HomePage(state: HomeState) {
             if (state.today) "Clock, three cards, a music strip and a dock." else "The free grid, ${state.gridCols} x ${state.gridRows}.",
             t[2 % t.size],
         )
-        Group("HOME SCREEN", hint = "Classic is the free grid. Today puts the clock, three cards, a music strip and a dock with two components you choose on the screen. Each keeps its own components.") {
+        Group("HOME SCREEN", hint = "Classic is a free grid. Today has a clock, three cards, a music strip and a dock. Each keeps its own tiles.") {
             Dropdown(listOf("classic" to "CLASSIC", "today" to "TODAY"), state.prefs.homeType, "Home screen type") { state.setHomeType(it) }
             ListRow("Layout", if (state.today) "${state.gridCols} across" else "${state.gridCols} x ${state.gridRows} grid", "widget", t[2 % t.size], onClick = {
                 state.goHome()
@@ -262,12 +262,12 @@ private fun LimitsPage(state: HomeState) {
         PageHero("APP LIMITS", if (all.isEmpty()) "None set" else "${all.size} with a limit", "An app locks when its daily time is used up.", state.palette.tiles[2 % state.palette.tiles.size])
         if (all.isEmpty()) {
             BasicText(
-                "No limits yet. Long-press an app in the drawer and set a daily limit. A thin bar along the top of the screen then fills as you use it, and the app locks when it is full.",
+                "No limits yet. Long-press an app in the drawer to add one.",
                 style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14),
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         } else {
-            Group("LIMITED APPS", hint = "A locked app stays locked until you turn it back on here, remove its limit, or tomorrow.") {
+            Group("LIMITED APPS", hint = "A locked app opens again tomorrow, or when you remove its limit.") {
                 all.forEachIndexed { i, (pkg, l) ->
                     val label = state.apps.firstOrNull { it.pkg == pkg }?.label ?: pkg
                     val locked = AppLimits.isLocked(ctx, pkg)
@@ -286,7 +286,7 @@ private fun LimitsPage(state: HomeState) {
                 }
             }
         }
-        Group("INDICATOR", hint = "Shown while a limited app is open, in your theme colour. A ring fills around the front camera, sized to it, and a line fills along the top. On a phone that does not report a camera hole, the ring sits in the middle of the status bar.") {
+        Group("INDICATOR", hint = "Shown while a limited app is open. A ring around the front camera, or a line along the top.") {
             Dropdown(listOf("line" to "LINE", "ring" to "RING"), state.prefs.limitStyle, "Style") { state.prefs.limitStyle = it }
         }
         Group("NEEDS") {
@@ -350,7 +350,7 @@ private fun ColourPage(state: HomeState) {
         if (prefs.follow) {
             Group(
                 "FROM YOUR WALLPAPER",
-                hint = if (state.wallpaperSource == "palette") "Your phone does not share its wallpaper with apps, so Koma is using its colour palette. Set a wallpaper here for exact colours." else "Tap a colour to lead the theme.",
+                hint = if (state.wallpaperSource == "palette") "Your phone does not share its wallpaper, so Koma uses its colour palette. Set a wallpaper here for exact colours." else "Tap a colour to lead the theme.",
             ) {
                 GroupPad {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -535,7 +535,7 @@ internal fun ClockStyleSettings(state: HomeState, onBack: () -> Unit, onFont: ()
             ListRow("Clock font", fontName, "type", pal.tiles[1 % pal.tiles.size], onClick = onFont)
             Dropdown(clockTones, prefs.clockTone, "Digit tone") { state.setClockTone(it) }
         }
-                Group("CLOCK STYLE", hint = "Tap a style to use it on every clock. For a photo or a style on just one clock, open its options while editing.") {
+                Group("CLOCK STYLE", hint = "Applies to every clock. Set one clock apart in its options while editing.") {
           GroupPad {
         clockStyles.chunked(2).forEachIndexed { row, pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -614,9 +614,9 @@ internal fun ColumnScope.WeatherSettingsBody(state: HomeState) {
         Group("ABOUT THE DATA") {
             GroupPad {
                 val dim = bodyStyle(pal.onGround.copy(alpha = 0.75f), 13)
-                BasicText("Forecast and conditions come from Open-Meteo, which blends national weather models such as NOAA and DWD on a grid of roughly 11 km. They are model estimates for your spot, not a reading from a nearby station, so they can differ a little from a thermometer outside.", style = dim)
-                BasicText("Air quality comes from the Copernicus CAMS model through Open-Meteo, on the US AQI scale. Pressure is adjusted to sea level. Sunrise and sunset are worked out for your place.", style = dim)
-                BasicText("Koma asks for a fresh forecast at most every 20 minutes. Only your location rounded to about 1 km is sent, and nothing else.", style = dim)
+                BasicText("Forecasts come from Open-Meteo. They are model estimates for your spot, not a station reading.", style = dim)
+                BasicText("Air quality is the US AQI from the Copernicus CAMS model. Pressure is at sea level.", style = dim)
+                BasicText("Updates at most every 20 minutes. Only your location, rounded to about 1 km, is sent.", style = dim)
             }
         }
     }
@@ -908,7 +908,7 @@ private fun ColumnScope.IconsBody(state: HomeState, onPick: (String) -> Unit) {
             }
         }
     }
-    Group("SHAPE AND PACK", hint = if (packs.isEmpty()) "No icon packs found. Install a Nova, ADW or Lawnchair compatible pack to use it here." else null) {
+    Group("SHAPE AND PACK", hint = if (packs.isEmpty()) "No icon packs found. Nova, ADW and Lawnchair packs work." else null) {
         if (prefs.iconStyle in IconStyles.shaped) Dropdown(IconStyles.shapes, prefs.iconShape, "Shape") { s -> state.iconSettings { iconShape = s } }
         Dropdown(listOf("" to "NONE") + packs.map { it.first to it.second.uppercase() }, prefs.iconPack, "Icon pack") { id -> state.iconSettings { iconPack = id } }
         SwitchRow(
@@ -991,7 +991,7 @@ private fun CalendarPage(state: HomeState) {
     }
     Page("Calendar", "SETTINGS", onBack = { state.settingsPage = "" }) {
         if (!granted) {
-            BasicText("Koma reads the calendars already on your phone: Google, Samsung, Outlook, holidays and anything else synced.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
+            BasicText("Reads the calendars already on your phone.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
             Pill("ALLOW CALENDAR ACCESS", pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 48) { state.request(Manifest.permission.READ_CALENDAR) }
         } else {
             val hidden = state.hiddenCalendars
@@ -1012,9 +1012,9 @@ private fun CalendarPage(state: HomeState) {
                     }
                 }
             }
-            if (cals.isEmpty()) BasicText("No calendars on this phone yet. Add an account in Android settings, then it appears here.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
-            BasicText("Pick a colour for each account. It marks that account's events on the Calendar tile; A lets the palette choose.", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 12))
-            BasicText("Holidays show up when your account's Holidays calendar is switched on in the Calendar app.", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 12))
+            if (cals.isEmpty()) BasicText("No calendars yet. Add an account in Android settings.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
+            BasicText("One colour per account, used on the Calendar tile. A picks from the theme.", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 12))
+            BasicText("Holidays appear when the Holidays calendar is on in your Calendar app.", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 12))
         }
     }
 }
@@ -1029,7 +1029,7 @@ private fun SearchPage(state: HomeState) {
     val prefs = state.prefs
     val ctx = LocalContext.current
     Page("Search", "SETTINGS", onBack = { state.settingsPage = "" }) {
-        PageHero("SEARCH ENGINE", Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: "Web", "Apps and people first, then the web.", state.palette.tiles[4 % state.palette.tiles.size])
+        PageHero("SEARCH ENGINE", Engines.all.firstOrNull { it.first == state.prefs.engine }?.second?.first ?: "Web", "Apps and people, then the web.", state.palette.tiles[4 % state.palette.tiles.size])
         SearchPreview(Engines.all.firstOrNull { it.first == prefs.engine }?.second?.first ?: "the web")
         Group("OPENING SEARCH") {
             // The gesture that really opens search, read from the gestures themselves.
@@ -1040,6 +1040,9 @@ private fun SearchPage(state: HomeState) {
                 if (names.isEmpty()) "Choose one in Gestures" else "Change it in Gestures",
                 onClick = { state.settingsPage = "gestures" },
             )
+        }
+        Group("SUGGESTIONS") {
+            SwitchRow("Web suggestions", "Sends what you type to Google", prefs.webSuggestions) { prefs.webSuggestions = it }
         }
         Group("WEB ENGINE") {
             Engines.all.forEach { (id, v) ->
@@ -1074,7 +1077,7 @@ private fun CustomEngine(prefs: app.koma.launcher.data.Prefs) {
         !text.contains("%s") -> "ADD %S WHERE THE SEARCH WORDS GO"
         else -> null
     }
-    Group("YOUR ADDRESS", hint = "Write the address of a search results page and put %s where the words you search for should go.") {
+    Group("YOUR ADDRESS", hint = "Address of a results page, with %s where the search goes.") {
         GroupPad {
             Row(
                 Modifier.fillMaxWidth().clip(KomaCorner(16.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(horizontal = 14.dp, vertical = 14.dp),

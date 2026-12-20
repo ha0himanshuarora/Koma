@@ -125,7 +125,7 @@ fun ScreenTimeApp(state: HomeState) {
                 InfoCard("USAGE ACCESS") {
                     Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         BasicText(
-                            "Screen time counts the time each app is in front, using the phone's usage access. Nothing leaves your phone.",
+                            "Counts the time each app is on screen, using usage access.",
                             style = bodyStyle(pal.onGround.copy(alpha = 0.8f), 14),
                         )
                         Pill("ALLOW USAGE ACCESS", pal.tiles[0], pal.ink) {
@@ -329,7 +329,7 @@ private fun DayTab(state: HomeState, data: STData, back: Int, setBack: (Int) -> 
                 }
             }
             if (selH >= 0) BasicText("${hourName(selH)} to ${hourName((selH + 1) % 24)}: ${dur(day.hours[selH])}", style = bodyStyle(pal.onGround, 13, medium = true))
-            else if (day.hours[peak] > 0L) BasicText("Busiest hour ${hourName(peak)}, ${dur(day.hours[peak])}. Tap a bar to see another.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 13))
+            else if (day.hours[peak] > 0L) BasicText("Busiest hour ${hourName(peak)}, ${dur(day.hours[peak])}.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 13))
         }
     }
 
@@ -441,7 +441,7 @@ private fun LimitsTab(state: HomeState, data: STData, add: () -> Unit, openApp: 
         if (locked > 0) "$locked locked right now." else "An app locks when its daily time is used up.",
         pal.tiles[2 % pal.tiles.size],
     )
-    Group(if (limits.isEmpty()) null else "LIMITED APPS", hint = if (limits.isEmpty()) "No limits yet. Add one here, or long-press an app in the drawer. A thin bar along the top of the screen fills as you use it, and the app locks when it is full." else "A locked app stays locked until you turn it back on, remove its limit, or tomorrow.") {
+    Group(if (limits.isEmpty()) null else "LIMITED APPS", hint = if (limits.isEmpty()) "No limits yet. Add one here or long-press an app in the drawer." else "A locked app opens again tomorrow, or when you remove its limit.") {
         limits.forEach { (pkg, l) ->
             val info = state.apps.firstOrNull { it.pkg == pkg }
             val used = data.used[pkg] ?: 0L
@@ -460,7 +460,7 @@ private fun LimitsTab(state: HomeState, data: STData, add: () -> Unit, openApp: 
         }
         ListRow("Add a limit", "", "plus", pal.tiles[0], onClick = add)
     }
-    Group("INDICATOR", hint = "Shown while a limited app is open, in your theme colour. A ring fills around the front camera, sized to it, and a line fills along the top.") {
+    Group("INDICATOR", hint = "Shown while a limited app is open. A ring around the front camera, or a line along the top.") {
         Dropdown(listOf("line" to "LINE", "ring" to "RING"), state.prefs.limitStyle, "Style") { state.prefs.limitStyle = it }
     }
     Group {

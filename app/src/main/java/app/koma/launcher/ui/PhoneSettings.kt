@@ -85,7 +85,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SegmentSwitch(listOf("PHONE", "MESSAGES"), seg) { seg = it }
             if (seg == 1) { MessagesSettings(state, msgs); return@Column }
-            Group("PHONE APP", "Answering, declining and blocking calls in Koma's own call screen needs Koma to be the phone's Phone app.") {
+            Group("PHONE APP", "Koma's call screen needs Koma to be the Phone app.") {
                 ListRow(
                     if (isDefault) "Koma is your Phone app" else "Make Koma your Phone app",
                     if (isDefault) "Calls open in Koma's call screen" else "Calls use another app until you do",
@@ -108,12 +108,12 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                     ListRow(
                         "Show call in status bar", if (live) "The running call shows in the status bar and Now Bar" else "Allow Live notifications for Koma to show it",
                         "phone", t[1 % t.size],
-                        onClick = { try { ctx.startActivity(Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { Toast.makeText(ctx, "Open Koma's notification settings and turn on Live notifications", Toast.LENGTH_LONG).show() } },
+                        onClick = { try { ctx.startActivity(Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { Toast.makeText(ctx, "Turn on Live notifications in Koma's notification settings", Toast.LENGTH_LONG).show() } },
                         trailing = { if (live) BasicText("ALLOWED", style = monoStyle(pal.onGround, 11, bold = true)) else Pill("ALLOW", t[0], pal.ink, height = 32) { try { ctx.startActivity(Intent("android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS").putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { } } },
                     )
                 }
             }
-            Group("ANSWERING OVER AN APP", "Answering from the notification while you use another app shows a small pill with the name, the time and an end button, not the full call screen. Tap the pill to open the call screen.") {
+            Group("ANSWERING OVER AN APP", "Answering from the notification over another app shows a small pill. Tap it for the call screen.") {
                 SwitchRow("Small call pill", "Instead of the full screen when the phone is on and unlocked", prefs.callPill) { prefs.callPill = it }
                 if (prefs.callPill) {
                     val over = state.overlayGranted
@@ -164,7 +164,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                 ListRow("Deleted contacts", "Kept for 30 days, then gone for good", "trash", t[3 % t.size], onClick = { page = "trash" })
                 ListRow("Clear call history", "Remove every call from Recents", "clock", t[4 % t.size], onClick = { clearAsk = true })
             }
-            Group("PERMISSIONS", "Each one is asked for only when a feature needs it. You can take any of them back in the phone's app settings.") {
+            Group("PERMISSIONS", "Asked only when a feature needs it. You can take any back in the phone's app settings.") {
                 perm("Contacts", "Names and photos", "users", 1, contacts, Manifest.permission.READ_CONTACTS)
                 perm("Call history", "Recents", "clock", 2, calls, Manifest.permission.READ_CALL_LOG)
                 perm("Making calls", "Call without the dialer step", "phone", 3, canCall, Manifest.permission.CALL_PHONE)

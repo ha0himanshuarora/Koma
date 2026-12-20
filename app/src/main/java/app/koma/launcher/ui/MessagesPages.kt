@@ -163,7 +163,7 @@ internal fun MessagesSettings(state: HomeState, ms: MessagesState) {
     var cat by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (isDefault) Group("MESSAGING APP") { ListRow("Koma is your messaging app", "Texts and pictures arrive here", "check", pal.tiles[0], trailing = { BasicText("ACTIVE", style = monoStyle(pal.onGround, 11, bold = true)) }) }
-        else RoleCard(pal, "To send and receive texts here, Koma has to be your messaging app. Chats that used RCS will become plain texts.", onSetUp = { setUp() }, title = "MAKE KOMA YOUR MESSAGING APP")
+        else RoleCard(pal, "Koma has to be your messaging app to send and receive texts. RCS chats become plain texts.", onSetUp = { setUp() }, title = "MAKE KOMA YOUR MESSAGING APP")
         Group("NOTIFICATIONS") {
             SwitchRow("Message notifications", "Tap one to open the chat", notify) { notify = it; SmsMeta.setBool(ctx, "notify", it) }
             ListRow("Sound and look", "Choose in system settings", onClick = {
@@ -187,7 +187,7 @@ internal fun MessagesSettings(state: HomeState, ms: MessagesState) {
                 }
             }
         }
-        Group("CATEGORIES", "Group chats under a chip at the top of Messages. Add chats to one from the selection menu.") {
+        Group("CATEGORIES", "Group chats under a chip at the top of Messages.") {
             cats.forEach { c -> ListRow(c, trailing = { TrashButton { SmsMeta.removeCategory(ctx, c); tick++; ms.reload() } }) }
             GroupPad {
                 Row(verticalAlignment = Alignment.CenterVertically) {

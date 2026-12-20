@@ -43,7 +43,7 @@ fun DefaultLauncherPrompt(state: HomeState, onSet: () -> Unit, onDismiss: () -> 
             BasicText("MAKE KOMA YOUR HOME SCREEN?", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 11))
             BasicText("Set Koma as default", style = dispStyle(pal.onGround, 26))
             BasicText(
-                "Koma is not your default launcher yet. Set it as default so the home button and gestures open it.",
+                "So the home button and gestures open Koma.",
                 style = bodyStyle(pal.onGround.copy(alpha = 0.75f), 15),
             )
             Pill("SET AS DEFAULT", pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 52) { onSet() }

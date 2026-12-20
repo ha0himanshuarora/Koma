@@ -43,7 +43,7 @@ fun RecordingsPage(state: HomeState, onBack: () -> Unit) {
     AppPage(title = "Recordings", sub = "", onBack = { stop(); onBack() }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (clips.isEmpty()) BasicText("NO RECORDINGS YET", style = monoStyle(pal.onGround.copy(alpha = 0.5f), 10, bold = true), modifier = Modifier.padding(start = 6.dp, top = 8.dp))
-            else Group("RECORDINGS", "Recorded through the microphone, so the other person is heard when the call is on speaker.") {
+            else Group("RECORDINGS", "Recorded through the microphone. Use speaker to capture the other person.") {
                 clips.forEach { c ->
                     val length by produceState(0, c.file) {
                         value = withContext(Dispatchers.IO) {

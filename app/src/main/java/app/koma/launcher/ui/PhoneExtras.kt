@@ -212,7 +212,7 @@ fun VoicemailPage(state: HomeState, book: PhoneBook?, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Group { ListRow("Call voicemail", "Ring your mailbox", "phone", pal.tiles[0], onClick = { Voicemail.call(ctx) }) }
             val list = msgs
-            if (list == null) BasicText("Recorded messages are not available on this phone or network. Use Call voicemail to listen.", style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 13), modifier = Modifier.padding(horizontal = 6.dp))
+            if (list == null) BasicText("Not available on this network. Use Call voicemail.", style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 13), modifier = Modifier.padding(horizontal = 6.dp))
             else if (list.isEmpty()) BasicText("NO RECORDED MESSAGES", style = monoStyle(pal.onGround.copy(alpha = 0.5f), 10, bold = true), modifier = Modifier.padding(start = 6.dp, top = 8.dp))
             else Group("MESSAGES") {
                 list.forEach { m ->

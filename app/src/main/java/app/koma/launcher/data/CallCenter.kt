@@ -108,7 +108,7 @@ object CallCenter {
         val ctx = service?.applicationContext ?: return
         val number = call.details.handle?.schemeSpecificPart.orEmpty()
         if (!videoMeet) {
-            toast(ctx, "The network connected this as a voice call. Carrier video needs both phones on the same network, with video calling on")
+            toast(ctx, "Connected as a voice call. Carrier video needs both phones on the same network with video calling on")
             return
         }
         main.post {
@@ -121,7 +121,11 @@ object CallCenter {
 
     private fun bump() { main.post { rev.intValue++ } }
 
+    /** A line for the phone's log (tag KomaVideo), so a video call that misbehaves can be traced afterwards. */
+    internal fun vlog(msg: String) { android.util.Log.d("KomaVideo", msg) }
+
     /** Video state the phone reported after a switch, used until the call's own details catch up (some phones leave them stale). */
+    private val lastVideo = HashMap<Call, Int>()
     private val videoOverride = mutableStateMapOf<Call, Pair<Int, Int>>()
 
     /** The video state to show: what the network last agreed to, otherwise what the call reports. */
@@ -129,6 +133,7 @@ object CallCenter {
 
     /** Asks the other side to switch to [state] (video, or voice only). The screen follows at once; phones that never update the call's own state still show the right one. */
     fun requestVideo(call: Call, state: Int) {
+        vlog("request video $state (details ${call.details.videoState}, state ${call.callState})")
         call.videoCall?.sendSessionModifyRequest(VideoProfile(state)) ?: return
         videoOverride[call] = state to call.details.videoState
         bump()
@@ -181,7 +186,7 @@ object CallCenter {
         val busy = visible().filter { it !== target && (it.callState == Call.STATE_ACTIVE || it.callState == Call.STATE_DIALING || it.callState == Call.STATE_CONNECTING) }
         for (b in busy) {
             if ((b.details.callCapabilities and Call.Details.CAPABILITY_HOLD) != 0) b.hold()
-            else { toast(ctx, "The other call cannot be put on hold yet. End it or wait until it connects."); return }
+            else { toast(ctx, "The other call cannot be held yet. End it or wait."); return }
         }
         if (target.callState == Call.STATE_HOLDING) {
             if (busy.isEmpty()) target.unhold() else main.postDelayed({ target.unhold() }, 500)
@@ -203,12 +208,12 @@ object CallCenter {
             a.conference(partner)
             return
         }
-        toast(ctx, "Both calls have to be connected, one on hold, to join them. Your network may not allow conference calls.")
+        toast(ctx, "Both calls must be connected, one on hold. Your network may not allow conference calls.")
     }
 
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) { if (state == Call.STATE_RINGING) rang.add(call); checkVideoAsked(call); bump(); service?.let { refreshNotes(it.applicationContext) } }
-        override fun onDetailsChanged(call: Call, details: Call.Details) { videoOverride[call]?.let { if (it.second != details.videoState) videoOverride.remove(call) }; checkVideoAsked(call); carrierNamed(call); bump() }
+        override fun onDetailsChanged(call: Call, details: Call.Details) { if (details.videoState != lastVideo[call]) { vlog("details videoState ${lastVideo[call]} -> ${details.videoState} state=${call.callState}"); lastVideo[call] = details.videoState }; videoOverride[call]?.let { if (it.second != details.videoState) videoOverride.remove(call) }; checkVideoAsked(call); carrierNamed(call); bump() }
         override fun onVideoCallChanged(call: Call, videoCall: InCallService.VideoCall?) { videoCall?.let { watchVideo(call, it) }; bump() }
         override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: MutableList<Call>) { bump() }
         override fun onChildrenChanged(call: Call, children: MutableList<Call>) { bump() }
@@ -239,15 +244,16 @@ object CallCenter {
     }
 
     private class VideoWatcher(val call: Call) : InCallService.VideoCall.Callback() {
-        override fun onSessionModifyRequestReceived(videoProfile: VideoProfile) { main.post { upgrade.value = call to videoProfile } }
+        override fun onSessionModifyRequestReceived(videoProfile: VideoProfile) { vlog("request received ${videoProfile.videoState}"); main.post { upgrade.value = call to videoProfile } }
         override fun onSessionModifyResponseReceived(status: Int, requestedProfile: VideoProfile?, responseProfile: VideoProfile?) {
-            // Some phones report a failure although the switch worked, so the status alone says nothing: only the call's own state changing does.
-            val got = responseProfile?.videoState ?: requestedProfile?.videoState
-            if (got != null && status == android.telecom.Connection.VideoProvider.SESSION_MODIFY_REQUEST_SUCCESS) videoOverride[call] = got to call.details.videoState
+            // What the other side agreed to is what counts (it can be less than was asked, such as only sending); the status alone is unreliable on some phones.
+            vlog("response status=$status asked=${requestedProfile?.videoState} got=${responseProfile?.videoState} details=${call.details.videoState}")
+            val agreed = responseProfile?.videoState
+            if (agreed != null) videoOverride[call] = agreed to call.details.videoState
             bump()
         }
         override fun onCallSessionEvent(event: Int) {}
-        override fun onPeerDimensionsChanged(width: Int, height: Int) { main.post { peerSize.value = width to height } }
+        override fun onPeerDimensionsChanged(width: Int, height: Int) { vlog("peer size ${width}x$height"); main.post { peerSize.value = width to height } }
         override fun onCallDataUsageChanged(dataUsage: Long) {}
         override fun onVideoQualityChanged(videoQuality: Int) {}
         override fun onCameraCapabilitiesChanged(cameraCapabilities: VideoProfile.CameraCapabilities?) {}
@@ -263,6 +269,7 @@ object CallCenter {
         val number = call.details.handle?.schemeSpecificPart.orEmpty()
         val hidden = number.isBlank()
         val ringing = call.callState == Call.STATE_RINGING
+        vlog("added state=${call.callState} video=${call.details.videoState} hasVideo=${call.videoCall != null}")
         if (ringing && hidden && prefs.blockPrivate) {
             call.reject(false, null)
             return
@@ -313,6 +320,8 @@ object CallCenter {
         calls.remove(call)
         meta.remove(call)
         videoOverride.remove(call)
+        lastVideo.remove(call)
+        vlog("removed cause=${call.details.disconnectCause} video=${call.details.videoState}")
         // A call that rang and was never picked up (missed, declined, dropped by the caller) just ends: no page to say so.
         val incoming = rang.remove(call) || (Build.VERSION.SDK_INT >= 29 && call.details.callDirection == Call.Details.DIRECTION_INCOMING)
         val missed = incoming && connected <= 0

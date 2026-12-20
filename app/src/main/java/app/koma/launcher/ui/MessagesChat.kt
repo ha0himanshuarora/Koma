@@ -184,7 +184,7 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                             picked.clear()
                         },
                         Triple("trash", "Delete") {
-                            state.confirm(if (keys.size == 1) "Delete this message?" else "Delete ${keys.size} messages?", "Deleted messages go to the trash in Messages for 30 days, then are gone for good.") { SmsMeta.trashMessages(ctx, keys); picked.clear(); ms.reload() }
+                            state.confirm(if (keys.size == 1) "Delete this message?" else "Delete ${keys.size} messages?", "Kept in the Messages trash for 30 days.") { SmsMeta.trashMessages(ctx, keys); picked.clear(); ms.reload() }
                         },
                     ))
                 } else if (!reachable) Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(KomaCorner(20.dp)).background(surfaceColor(0.1f)).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {

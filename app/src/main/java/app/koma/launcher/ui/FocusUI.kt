@@ -547,7 +547,7 @@ internal fun StrictConfirm(state: HomeState, onConfirm: () -> Unit, onCancel: ()
     Sheet(onDismiss = onCancel) {
         BasicText("Start a strict session?", style = dispStyle(pal.onGround, 24))
         BasicText(
-            "Once it starts you can't leave focus or open settings until the timer ends. Only your allowed apps and the phone stay available.",
+            "Locked until the timer ends. Only allowed apps and the phone work.",
             style = bodyStyle(pal.onGround.copy(alpha = 0.75f), 15),
         )
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1470,7 +1470,7 @@ fun FocusOnScreen(state: HomeState) {
             }
             Box(
                 Modifier.size(76.dp).clip(KomaPill).background(surfaceColor(0.12f)).clickable {
-                    try { ctx.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                    if (!PhoneLaunch.open(ctx, "keypad")) try { ctx.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 },
                 contentAlignment = Alignment.Center,
             ) { Glyph("phone", pal.onGround, 30.dp, 2.2f, filled = true) }

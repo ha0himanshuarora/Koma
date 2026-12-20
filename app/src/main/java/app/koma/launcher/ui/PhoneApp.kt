@@ -363,7 +363,7 @@ fun PhoneApp(state: HomeState) {
                 onNewGroup = { t, acc -> ContactStore.createGroup(ctx, t, acc) },
                 onClose = { editor = null; editorPhoto = null },
                 onSave = { saveEditor(ed, it) },
-                onDelete = ed.contactId?.let { id -> { state.confirm("Delete ${ed.name.ifBlank { "this contact" }}?", "Deleted contacts go to the trash in Phone settings for 30 days, then are gone for good.") { deleteContact(id) } } },
+                onDelete = ed.contactId?.let { id -> { state.confirm("Delete ${ed.name.ifBlank { "this contact" }}?", "Kept in the Phone trash for 30 days.") { deleteContact(id) } } },
             )
             dupAsk?.let { q ->
                 val first = q.matches.first()
@@ -371,8 +371,8 @@ fun PhoneApp(state: HomeState) {
                 Sheet(onDismiss = { dupAsk = null }, float = true) {
                     BasicText(if (q.sameName) "Already in your contacts" else "This number is already saved", style = dispStyle(pal.onGround, 22))
                     BasicText(
-                        if (q.sameName) "A contact called ${first.name} exists. Merge them to keep every number in one contact (the extra copies are deleted for good), or keep them apart."
-                        else "It belongs to ${first.name}. Merge them and choose which name to keep (the extra copies are deleted for good), or keep them apart.",
+                        if (q.sameName) "A contact called ${first.name} exists. Merge to keep every number in one contact, or keep them apart."
+                        else "It belongs to ${first.name}. Merge and pick a name to keep, or keep them apart.",
                         style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14),
                     )
                     Group {
@@ -461,7 +461,7 @@ fun PhoneApp(state: HomeState) {
         }
         if (!granted) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalHeaderInset.current, bottom = LocalFooterInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PageHero("BUILT IN", "Koma Phone", "Recents, favourites and contacts, read straight from your phone. Nothing leaves it.", pal.tiles[0])
+                PageHero("BUILT IN", "Koma Phone", "Recents, favourites and contacts.", pal.tiles[0])
                 ListRow("Contacts", "To show names and photos", "users", pal.tiles[1 % pal.tiles.size], onClick = { state.request(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG) },
                     trailing = { Pill(if (state.contactsGranted) "ALLOWED" else "ALLOW", pal.tiles[0], pal.ink, height = 32) { state.request(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG) } })
                 ListRow("Call history", "To show recent calls", "clock", pal.tiles[2 % pal.tiles.size], onClick = { state.request(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG) },
@@ -578,12 +578,12 @@ fun PhoneApp(state: HomeState) {
                 if (tab == 0) {
                     val calls = pickedRows.filterIsInstance<CallEntryRow>()
                     val n = calls.sumOf { it.group.ids.size }
-                    state.confirm(if (n == 1) "Delete this call?" else "Delete $n calls?", "Deleted calls are removed from this phone's call log and cannot be brought back.") { deleteCalls(calls) }
+                    state.confirm(if (n == 1) "Delete this call?" else "Delete $n calls?", "Removed from the call log for good.") { deleteCalls(calls) }
                 } else {
                     val people = pickedRows.filterIsInstance<PersonEntry>().map { it.contact }
                     state.confirm(
                         if (people.size == 1) "Delete ${people[0].name}?" else "Delete ${people.size} contacts?",
-                        "Deleted contacts go to the trash in Phone settings for 30 days, then are gone for good.",
+                        "Kept in the Phone trash for 30 days.",
                     ) { deleteContacts(people) }
                 }
             }

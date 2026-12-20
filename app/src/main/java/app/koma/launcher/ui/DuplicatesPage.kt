@@ -41,7 +41,7 @@ internal fun DuplicatesPage(state: HomeState, onChanged: () -> Unit, onBack: () 
     fun merge(set: Duplicates.Dup, keep: Duplicates.Member) {
         if (!PhoneEdit.canWrite(ctx)) { Toast.makeText(ctx, "Allow editing contacts, then try again", Toast.LENGTH_SHORT).show(); state.request(Manifest.permission.WRITE_CONTACTS); return }
         val others = set.members.filter { it.id != keep.id }
-        state.confirm("Merge ${set.members.size} contacts into ${keep.name.ifBlank { "one" }}?", "Their numbers and details are combined into one contact. The other ${others.size} ${if (others.size == 1) "copy is" else "copies are"} deleted for good.", "MERGE") {
+        state.confirm("Merge ${set.members.size} contacts into ${keep.name.ifBlank { "one" }}?", "Numbers and details are combined. The other ${others.size} ${if (others.size == 1) "copy is" else "copies are"} deleted.", "MERGE") {
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { Duplicates.merge(ctx, keep.id, others) }
                 Toast.makeText(ctx, if (ok) "Merged into one contact" else "Could not merge these contacts", Toast.LENGTH_SHORT).show()

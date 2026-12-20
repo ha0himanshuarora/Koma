@@ -378,7 +378,7 @@ fun AppSheet(state: HomeState, app: AppInfo, onClose: () -> Unit, onEdit: () -> 
         Group(
             "DAILY LIMIT",
             hint = when {
-                limit == null -> "A thin bar along the top shows the time used while this app is open. When it fills, the app locks."
+                limit == null -> "A bar along the top fills as you use it. The app locks when it is full."
                 !state.usageGranted -> "Allow usage access in Settings, System, or the limit cannot count."
                 !KomaFocusService.isRunning() -> "Switch Koma on in Accessibility settings, or the bar and lock cannot work."
                 AppLimits.isLocked(ctx, app.pkg) -> "Locked until tomorrow. Turn it back on in Settings, App limits."

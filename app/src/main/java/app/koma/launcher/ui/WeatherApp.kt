@@ -207,7 +207,7 @@ fun WeatherApp(state: HomeState) {
                         ListRow(p.name, role + if (p === cur) "  /  SHOWING" else "", if (p.key.isEmpty()) "device" else "sun", pal.tiles[i % pal.tiles.size], onClick = { pick(i); tab = 0 })
                     }
                 }
-                Group("THIS PLACE", hint = "The tile on the home screen shows its first place, and the wide sizes a second one.") {
+                Group("THIS PLACE", hint = "The tile shows the first place, and wide sizes a second.") {
                     when (cur.role) {
                         "saved" -> {
                             ListRow("Show on tile", "", "sun", pal.tiles[0], onClick = {
@@ -245,7 +245,7 @@ fun WeatherApp(state: HomeState) {
                 if (needsLocation) {
                     InfoCard("LOCATION") {
                         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            BasicText("Allow location to see the weather where you are, or add a city instead. Only rounded coordinates are sent.", style = bodyStyle(pal.onGround.copy(alpha = 0.8f), 14))
+                            BasicText("Allow location, or add a city. Only rounded coordinates are sent.", style = bodyStyle(pal.onGround.copy(alpha = 0.8f), 14))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Pill("ALLOW LOCATION", pal.tiles[0], pal.ink) { state.request(Manifest.permission.ACCESS_COARSE_LOCATION) }
                                 Pill("ADD A CITY", pal.onGround.copy(alpha = 0.14f), pal.onGround) { adding = true }

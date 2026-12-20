@@ -8,6 +8,7 @@ import app.koma.launcher.data.ClockArg
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -1252,6 +1253,14 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
         refreshFocus()
         // The window underneath (the home screen, when this one is a Koma app) already shows the focus page, so closing this one reveals it, not the wallpaper.
         syncOtherWindows()
+        // Starting from a Koma app's own window closes it, so the Focus page is what the person sees.
+        standaloneExit?.let { exit ->
+            // Bring the launcher forward by name, so closing this window never falls through to the system home screen.
+            try {
+                context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) { }
+            exit()
+        }
     }
 
     /** Closes the "done" page and carries on to the Focus tab of the Clock app. */

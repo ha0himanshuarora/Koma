@@ -475,7 +475,7 @@ object SmsStore {
         lastError = ""
         // Some carriers (Jio among them) switch picture messages off altogether; the phone would refuse the message later with an error, so say it now.
         val enabled = try { manager(ctx, sub).carrierConfigValues.getBoolean("enabledMMS", true) } catch (e: Exception) { true }
-        if (!enabled) { lastError = "This SIM's carrier has picture messages (MMS) turned off, so Koma cannot send pictures on it. Try the other SIM, or share the picture from the gallery."; return false }
+        if (!enabled) { lastError = "This SIM has MMS turned off, so pictures cannot be sent on it. Try the other SIM."; return false }
         return try {
             val limit = mmsLimit(ctx, sub) - 8 * 1024
             val parts = ArrayList<MmsBody>()
@@ -489,13 +489,13 @@ object SmsStore {
                     parts += MmsBody("image/jpeg", jpg, "image$i.jpg")
                 } else {
                     val size = sizeOf(ctx, m.uri)
-                    if (size > limit - used) { lastError = "That file is too big for a picture message (the limit here is about ${limit / 1024} KB)"; return false }
+                    if (size > limit - used) { lastError = "Too big for a picture message (limit about ${limit / 1024} KB)"; return false }
                     val bytes = ctx.contentResolver.openInputStream(m.uri)?.use { it.readBytes() } ?: run { lastError = "That file could not be read"; return false }
                     used += bytes.size
                     parts += MmsBody(m.type, bytes, "file$i")
                 }
             }
-            if (used > limit + 8 * 1024) { lastError = "These are too big for a picture message (the limit here is about ${limit / 1024} KB)"; return false }
+            if (used > limit + 8 * 1024) { lastError = "Too big for a picture message (limit about ${limit / 1024} KB)"; return false }
             if (text.isNotBlank()) parts += MmsBody("text/plain", text.toByteArray(Charsets.UTF_8), "text.txt")
             if (parts.isEmpty()) return false
 

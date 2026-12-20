@@ -162,43 +162,43 @@ private val introPages = listOf(
     IntroPage(
         "welcome", "Meet Koma",
         listOf(
-            "Your home screen is a grid of tiles. You choose what goes on it, how big each tile is and what colour it is.",
-            "This takes about a minute, and then you get to try it yourself. Skip it whenever you like. It's in Settings if you want it again.",
+            "Your home screen is a grid of tiles. You choose what goes on it, how big each one is and its colour.",
+            "About a minute, then you try it yourself. Skip any time. It stays in Settings.",
         ),
     ),
     IntroPage(
         "tiles", "Tap a tile to use it",
         listOf(
-            "Some tiles open a small app of their own when you tap them, like the clock, the weather or your notes.",
-            "Others, like music and the calendar, just work right where they are.",
+            "Some tiles open their own app, like the clock, weather or notes.",
+            "Others, like music and calendar, work in place.",
         ),
     ),
     IntroPage(
         "edit", "Hold to rearrange",
         listOf(
-            "Hold any tile for a second and the home screen starts editing. Drag a tile to move it. Drag its edge to make it bigger.",
-            "Tap a tile to pick it, then Options changes how it looks. Done keeps your changes. The X on the left throws them away.",
+            "Hold a tile to start editing. Drag it to move, drag its edge to resize.",
+            "Tap a tile, then Options to restyle it. Done keeps changes. X throws them away.",
         ),
     ),
     IntroPage(
         "find", "Swipe to find things",
         listOf(
-            "Swipe in from the left or right edge to see all your apps, A to Z. Slide your finger down the edge to jump to a letter.",
-            "Swipe up from the home screen to search. It finds apps, contacts, quick sums and the web.",
+            "Swipe in from either edge for all your apps, A to Z. Slide down the edge to jump to a letter.",
+            "Swipe up to search apps, contacts, sums and the web.",
         ),
     ),
     IntroPage(
         "apps", "Koma has its own apps",
         listOf(
-            "Clock, Notes, Reminders, Calculator, Weather and Screen time. Each opens in its own window, so they show up separately when you switch apps.",
+            "Clock, Notes, Reminders, Calculator, Weather and Screen time. Each opens in its own window.",
             "Screen time is also where you put a daily limit on an app.",
         ),
     ),
     IntroPage(
         "settings", "Make it yours",
         listOf(
-            "Colours, fonts, icon shapes, gestures and plenty more are in Settings. Nothing is permanent, so change whatever you like.",
-            "Now let's try it for real. Do each thing when it's asked and I'll tick it off.",
+            "Colours, fonts, icons, gestures and more are in Settings. Nothing is permanent.",
+            "Now try it. Each step ticks off when you do it.",
         ),
     ),
 )
@@ -233,7 +233,7 @@ private fun HomeState.calm() {
 val tourSteps = listOf(
     TourStep(
         "home", "tour_tile", "Hold this tile",
-        "Press and hold the highlighted tile until the edit bar shows up at the bottom. Just hold it, a quick tap does nothing right now.",
+        "Hold the highlighted tile until the edit bar appears. A quick tap does nothing here.",
         done = { it.edit }, assist = { it.startEdit() },
     ),
     TourStep(
@@ -250,13 +250,13 @@ val tourSteps = listOf(
     ),
     TourStep(
         "edit", null, "Change the colour",
-        "Every tile has a Colour setting, whatever it shows. Tap a different colour.",
+        "Every tile has a colour. Tap a different one.",
         done = { it.tiles != it.tour.baseline },
         prep = { it.pickFirst(); it.showPicker = false; it.sheetId = it.selectedId },
     ),
     TourStep(
         "edit", null, "Close Options",
-        "Nice. Press back to close Options.",
+        "Press back to close Options.",
         done = { it.sheetId == null }, assist = { s -> s.sheetId = null },
         prep = { it.pickFirst(); it.showPicker = false; it.sheetId = it.selectedId },
     ),
@@ -275,13 +275,13 @@ val tourSteps = listOf(
     ),
     TourStep(
         "edit", null, "Move or resize",
-        "Drag a tile somewhere else, or drag its edge or corner to change its size. Drop one on another of the same size and they stack, and you can swipe the stack.",
+        "Drag a tile to move it, or drag its edge to resize. Drop one on another of the same size to stack them.",
         done = { it.tiles != it.tour.baseline },
         prep = { it.calm() },
     ),
     TourStep(
         "edit", "edit_cancel", "Undo it all",
-        "Everything you did here was practice. Tap the X at the top left and it all goes back to how it was.",
+        "This was practice. Tap X at the top left to undo it all.",
         done = { !it.edit }, assist = { it.cancelEdit() },
     ),
     TourStep(
@@ -291,12 +291,12 @@ val tourSteps = listOf(
     ),
     TourStep(
         "drawer", null, "Hold an app",
-        "Press and hold any app in the list for a moment.",
+        "Hold any app in the list.",
         done = { it.tour.menuOpen },
     ),
     TourStep(
         "drawer", null, "Its menu",
-        "From here you can open its shortcuts, set a daily limit or hide it. Press back to close the menu.",
+        "Shortcuts, a daily limit or hide. Press back to close.",
         done = { !it.tour.menuOpen },
     ),
     TourStep(
@@ -306,7 +306,7 @@ val tourSteps = listOf(
     ),
     TourStep(
         "search", null, "What you can type",
-        "A name, to find an app or a contact. A sum like 12 x 8. A conversion like 5 km in miles. Or anything at all, to search the web. You pick the search engine in Settings.",
+        "Type a name, a sum like 12 x 8, a conversion like 5 km in miles, or anything to search the web.",
     ),
     TourStep(
         "apps", "kapps_list", "Koma apps",
@@ -319,12 +319,12 @@ val tourSteps = listOf(
     ),
     TourStep(
         "weather", null, "Go back",
-        "Normally an app like this opens in its own window, and you'd see it in your recent apps. Press back to come back here.",
+        "It opens in its own window. Press back to return.",
         done = { it.screen != Screen.Weather }, assist = { it.open(Screen.Apps) },
     ),
     TourStep(
         "settings", "settings_home", "Settings: Appearance",
-        "The home screen type, layout, saved looks and colours, the app drawer with its icon styles and hidden apps, and fonts.",
+        "Home type, layout, looks, colours, the drawer, icons and fonts.",
     ),
     TourStep(
         "settings", "settings_cards", "Settings: Cards",
@@ -332,7 +332,7 @@ val tourSteps = listOf(
     ),
     TourStep(
         "home", null, "Let's get started",
-        "Set Koma as your default launcher so the home button brings you here. You can run this tutorial again any time from Settings, then Tutorial.",
+        "Set Koma as your default launcher so the home button comes here. Replay this from Settings, Tutorial.",
     ),
 )
 

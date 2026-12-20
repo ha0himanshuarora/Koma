@@ -74,7 +74,14 @@ class MainActivity : ComponentActivity() {
         state = HomeState(applicationContext)
         setContent {
             HomeScreen(state, homePress, homeInApp)
-            if (askDefault && !state.tour.active) app.koma.launcher.ui.DefaultLauncherPrompt(state, onSet = { askDefault = false; requestDefaultHome() }, onDismiss = { askDefault = false })
+            // The policy comes after the tutorial and before the default-launcher question; until it is accepted nothing else is reachable.
+            if (!state.tour.active) {
+                if (state.prefs.policyAccepted < app.koma.launcher.ui.POLICY_VERSION) {
+                    app.koma.launcher.ui.PolicyGate(state, onAccept = { state.prefs.policyAccepted = app.koma.launcher.ui.POLICY_VERSION }, onDecline = { finishAffinity() })
+                } else if (askDefault) {
+                    app.koma.launcher.ui.DefaultLauncherPrompt(state, onSet = { askDefault = false; requestDefaultHome() }, onDismiss = { askDefault = false })
+                }
+            }
         }
     }
 

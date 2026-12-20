@@ -253,7 +253,7 @@ private fun KindOptions(state: HomeState, tile: Tile) {
             Group("CLOCK") {
                 ChipRow(clockStyles, clockStyle.ifEmpty { state.prefs.clockStyle }, title = "Style") { state.setArg(tile.id, ClockArg.set(tile.arg, style = it)) }
             }
-            if (clockStyle.ifEmpty { state.prefs.clockStyle } == "poster") Group("PHOTO", hint = "Shown beside the time. It needs a tile at least 2 wide and 2 tall. Pick how the picture is cut and where it sits.") {
+            if (clockStyle.ifEmpty { state.prefs.clockStyle } == "poster") Group("PHOTO", hint = "Shown beside the time. Needs a tile at least 2 by 2.") {
                 ListRow(if (clockPhoto.isEmpty()) "Add a photo" else "Change photo", "Choose from your gallery", onClick = {
                     state.sheetId = null
                     state.photoRequest = tile.id

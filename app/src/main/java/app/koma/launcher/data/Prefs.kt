@@ -270,6 +270,10 @@ class Prefs(sp: SharedPreferences) {
     // Search
     var engine by Pref(sp, "engine", "google")
     var customEngine by Pref(sp, "custom_engine", "")
+    /** Off until turned on: suggestions come from Google, so they need what is typed to be sent. */
+    var webSuggestions by Pref(sp, "web_suggestions", false)
+    /** The version of the privacy policy that was accepted; 0 before it is. */
+    var policyAccepted by Pref(sp, "policy_accepted", 0)
 
     // Misc
     /** 0 dimmed wallpaper, 1 clear wallpaper, 2 solid colour. */

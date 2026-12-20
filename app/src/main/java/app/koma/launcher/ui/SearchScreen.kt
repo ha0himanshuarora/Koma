@@ -221,7 +221,7 @@ internal fun rememberSearch(state: HomeState, q: String, limit: Int? = null, rec
         }
     }
     val quick = remember(q) { Quick.answer(q) }
-    return SearchResults(apps, quick, rememberContacts(state, q), rememberWebSuggestions(q))
+    return SearchResults(apps, quick, rememberContacts(state, q), rememberWebSuggestions(q, state.prefs.webSuggestions))
 }
 
 /** The search panel and field, made in the app drawer's panel style and colour. With the drawer panel off they keep the plain dark surface. */
@@ -346,10 +346,10 @@ internal fun ContactRows(state: HomeState, q: String, hits: List<ContactHit>, on
 
 /** Autocomplete suggestions from the web for [q]. Silent when offline. */
 @Composable
-internal fun rememberWebSuggestions(q: String): List<String> {
-    val hits by produceState(emptyList<String>(), q) {
+internal fun rememberWebSuggestions(q: String, enabled: Boolean): List<String> {
+    val hits by produceState(emptyList<String>(), q, enabled) {
         value = emptyList()
-        if (q.length < 2) return@produceState
+        if (!enabled || q.length < 2) return@produceState
         kotlinx.coroutines.delay(250)
         value = withContext(Dispatchers.IO) {
             try {

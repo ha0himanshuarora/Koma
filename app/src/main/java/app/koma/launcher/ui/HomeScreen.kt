@@ -215,7 +215,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
             delay(15_000L)
         }
     }
-    BackHandler(enabled = state.focusActive == null) { state.back() }
+    BackHandler(enabled = state.focusActive == null || state.standaloneExit != null) { state.back() }
 
     // Frosted wallpaper behind the drawer and settings, where the system supports it (Android 12+).
     val blurRadius = when (state.screen) {
@@ -284,7 +284,8 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
     ) {
         // Full-screen apps and settings are opaque all the way up, including the strip beside a camera cutout, which
         // the cutout padding below would otherwise leave showing the wallpaper through a see-through ground.
-        val locked = state.focusActive != null
+        // Koma's own apps open in their own window and stay usable during Focus; only the launcher shows the Focus page.
+        val locked = state.focusActive != null && state.standaloneExit == null
         val done = state.focusDone != null
         // Bedtime mode is as dim as the Focus page, so it also takes the whole window, camera strip included.
         val bedtime = app.koma.launcher.data.Sleep.bedtimeOn && state.screen == Screen.Clock

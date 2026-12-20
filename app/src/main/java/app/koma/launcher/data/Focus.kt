@@ -360,6 +360,12 @@ class KomaFocusService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
+        if (FocusEngine.active() != null && event.className?.toString()?.contains("Recents", ignoreCase = true) == true) {
+            // The recents screen is a way into other apps, so a session closes it.
+            stopTimer()
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            return
+        }
         if (!FocusEngine.allows(pkg)) {
             // A fingerprint prompt or other system helper window over an allowed app: leave the app alone.
             if (!FocusEngine.isRealApp(this, pkg)) return

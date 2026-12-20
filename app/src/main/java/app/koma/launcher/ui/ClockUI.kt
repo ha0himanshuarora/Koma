@@ -1388,7 +1388,7 @@ internal fun ClockSettingsPage(state: HomeState, onBack: () -> Unit) {
             ListRow("Timer ringtone", RingPrefs.name(ctx, prefs.timerTone), "hourglass", pal.tiles[1 % pal.tiles.size], onClick = { pick(true) })
             SwitchRow("Vibrate", "", prefs.ringVibrate) { prefs.ringVibrate = it }
         }
-        Group("WHEN IT RINGS", "How an alarm or timer looks and acts when it goes off, and when nobody answers.") {
+        Group("WHEN IT RINGS", "How alarms and timers look and act when they ring.") {
             Dropdown(
                 listOf("classic" to "CLASSIC", "quiet" to "QUIET", "tiles" to "TILES", "split" to "SPLIT", "orbit" to "ORBIT"),
                 prefs.ringStyle, "Ring screen",
@@ -1405,7 +1405,7 @@ internal fun ClockSettingsPage(state: HomeState, onBack: () -> Unit) {
             SwitchRow("Timer turns off by itself", "Close a finished timer after a minute.", prefs.autoStopTimer) { prefs.autoStopTimer = it }
         }
         Group("DISPLAY", "For the dim Focus and Bedtime pages.") {
-            SwitchRow("Always-on display", "When the screen goes off during Focus or Bedtime, show the dim page for 10 seconds. Off: the screen just goes off.", prefs.aod) { prefs.aod = it }
+            SwitchRow("Always-on display", "Dim page for 10 seconds when the screen turns off in Focus or Bedtime", prefs.aod) { prefs.aod = it }
         }
         Group("HEADS-UP", "A notice before an alarm or a focus routine starts.") {
             Dropdown(
@@ -1434,7 +1434,7 @@ internal fun ClockSettingsPage(state: HomeState, onBack: () -> Unit) {
         val allowed = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
         val am2 = ctx.getSystemService(android.app.AlarmManager::class.java)
         val unrestricted = ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
-        Group("TEST", "Try these first. If one stays silent, the events list at the bottom says why.") {
+        Group("TEST", "If one stays silent, the log below says why.") {
             ListRow("Ring now", "Plays the alarm sound and opens the alarm screen.", "play", pal.tiles[0], onClick = {
                 RingLog.add(ctx, "test: ring now")
                 RingService.start(ctx, RingInfo("alarm", "__test", "Test alarm", "7:00", "AM", 1))
