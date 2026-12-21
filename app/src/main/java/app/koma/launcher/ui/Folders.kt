@@ -186,7 +186,7 @@ fun FolderCard(state: HomeState, onMenu: (AppInfo) -> Unit = {}, onPopup: (AppIn
 
             if (editing) SwitchRow("Hide from app drawer", "Apps here only show in this folder and in search", folder.hideApps) { state.setFolderHide(id, it) }
             if (editing) Pill("DELETE FOLDER", pal.onGround.copy(alpha = 0.08f), pal.onGround.copy(alpha = 0.8f), Modifier.fillMaxWidth(), height = 40) {
-                state.deleteFolder(id)
+                state.confirm("Delete this folder?", "The apps in it stay installed.") { state.deleteFolder(id) }
             }
         }
     }

@@ -1,5 +1,9 @@
 package app.koma.launcher.data
 
+import app.koma.launcher.KomaAppActivity
+import app.koma.launcher.R
+import app.koma.launcher.ui.komaAppIntent
+
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import android.app.AlarmManager
@@ -328,7 +332,7 @@ object Sleep {
         }
     }
 
-    private fun openIntent(ctx: Context) = Intent().setClassName(ctx.packageName, "app.koma.launcher.KomaAppActivity")
+    private fun openIntent(ctx: Context) = komaAppIntent(ctx, "clock").putExtra(KomaAppActivity.EXTRA_TAB, 5)
         .putExtra("koma_app", "clock").putExtra("koma_tab", 5).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun openPending(ctx: Context) =
@@ -360,7 +364,7 @@ object Sleep {
     private fun postStarted(ctx: Context) {
         val nm = channel(ctx)
         val n = Notification.Builder(ctx, CH)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_clock)
             .setContentTitle("Bedtime mode is on")
             .setContentText("Tap to open. It ends at your wake-up time.")
             .setContentIntent(openPending(ctx))

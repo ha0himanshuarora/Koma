@@ -178,6 +178,96 @@
             android:label="Phone"
             android:icon="@mipmap/ic_koma_phone" />
 
+        <!-- The same apps in the phone's own launcher, so they open without Koma being the home screen. Extras are ignored on these. -->
+        <activity-alias
+            android:name=".KomaClockLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Clock"
+            android:icon="@mipmap/ic_koma_clock">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".KomaNotesLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Notes"
+            android:icon="@mipmap/ic_koma_notes">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".KomaRemindersLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Reminders"
+            android:icon="@mipmap/ic_koma_reminders">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".KomaCalcLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Calculator"
+            android:icon="@mipmap/ic_koma_calc">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".KomaWeatherLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Weather"
+            android:icon="@mipmap/ic_koma_weather">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".KomaScreentimeLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Screen time"
+            android:icon="@mipmap/ic_koma_screentime">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".KomaSettingsLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Koma settings"
+            android:icon="@mipmap/ic_koma_settings">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".KomaPhoneLaunch"
+            android:targetActivity=".KomaAppActivity"
+            android:exported="true"
+            android:label="Phone"
+            android:icon="@mipmap/ic_koma_phone">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Carries the notification-access permission that lets the music tile read media sessions. -->
         <service
             android:name=".data.KomaNotificationListener"
@@ -203,6 +293,7 @@
                 android:resource="@xml/focus_service" />
         </service>
         <receiver android:name=".data.TimerReceiver" android:exported="false" />
+        <receiver android:name=".data.FocusEndReceiver" android:exported="false" />
         <service
             android:name=".data.RingService"
             android:exported="false"

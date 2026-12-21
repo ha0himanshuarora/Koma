@@ -72,9 +72,6 @@ private class EndedActions(val ctx: Context, val ended: Ended?, val onLeave: () 
 
 private class EndedAction(val glyph: String, val label: String, val on: Boolean, val enabled: Boolean, val run: () -> Unit)
 
-/** The colours every look draws with. */
-private class EndedLook(val fg: Color, val accent: Color, val onAccent: Color)
-
 /** The screen shown for a few seconds after a call, in the call screen's own [layout]. */
 @Composable
 internal fun CallEndedScreen(layout: String, ended: Ended?, onClose: () -> Unit, onLeave: () -> Unit) {

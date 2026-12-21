@@ -85,7 +85,7 @@ fun RecordingsPage(state: HomeState, onBack: () -> Unit) {
                                     Toast.makeText(ctx, "Could not share this recording", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                            Pill("DELETE", surfaceColor(0.14f), pal.onGround, height = 32) { state.confirm("Delete this recording?", "It is removed from this phone and cannot be brought back.") { if (playing == key) stop(); c.file.delete(); tick++ } }
+                            Pill("DELETE", surfaceColor(0.14f), pal.onGround, height = 32) { state.confirm("Delete this recording?", "This can't be undone.") { if (playing == key) stop(); c.file.delete(); tick++ } }
                         }
                     })
                 }

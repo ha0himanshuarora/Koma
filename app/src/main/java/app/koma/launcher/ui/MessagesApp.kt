@@ -10,7 +10,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,8 +70,6 @@ class MessagesState {
     var chat by mutableStateOf<Chat?>(null)
     /** "new", "trash", "starred", "scheduled" or null. */
     var page by mutableStateOf<String?>(null)
-    /** Set by the menu to ask the Phone app to open its settings on the Messages side. */
-    var settingsAsked by mutableStateOf(false)
     var newDraft by mutableStateOf("")
     var newTo by mutableStateOf<List<String>>(emptyList())
     val selected = mutableStateListOf<Long>()
@@ -84,7 +82,6 @@ class MessagesState {
     var unreadOnly by mutableStateOf(false)
     var query by mutableStateOf("")
     var rev by mutableIntStateOf(0)
-    var menu by mutableStateOf(false)
 
     /** A page that covers the tab is showing. */
     val overlay: Boolean get() = chat != null || page != null
@@ -181,9 +178,9 @@ internal fun PageFrame(content: @Composable androidx.compose.foundation.layout.C
 // The tab
 // ---------------------------------------------------------------------------------------------
 
-/** The buttons in the title bar while the Messages tab shows. The menu they open is drawn by [MessagesTab]. */
+/** The buttons in the title bar while the Messages tab shows: new message and settings, like the other tabs. */
 @Composable
-fun MessagesActions(ms: MessagesState) {
+fun MessagesActions(ms: MessagesState, onSettings: () -> Unit) {
     if (ms.selecting) {
         val all = ms.visible.isNotEmpty() && ms.selected.size >= ms.visible.size
         CircleBtn("check", accent = all) { ms.selected.clear(); if (!all) ms.selected.addAll(ms.visible) }
@@ -191,41 +188,7 @@ fun MessagesActions(ms: MessagesState) {
         return
     }
     CircleBtn("plus", accent = true) { ms.newTo = emptyList(); ms.newDraft = ""; ms.page = "new" }
-    CircleBtn("more") { ms.menu = true }
-}
-
-/** The title-bar menu: a card floating just above the bottom pill, with the list still visible behind it. */
-@Composable
-private fun MessagesMenu(state: HomeState, ms: MessagesState) {
-    val pal = state.palette
-    val ctx = LocalContext.current
-    val none = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val shape = KomaCorner(26.dp)
-    Box(Modifier.fillMaxSize().clickable(interactionSource = none, indication = null) { ms.menu = false }) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = LocalFooterInset.current + 6.dp)
-                .clip(shape).background(pal.ground).background(surfaceColor(0.1f)).border(1.dp, pal.onGround.copy(alpha = 0.12f), shape)
-                .clickable(interactionSource = none, indication = null) { }.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            MenuRow("check", "Select", pal.tiles[0]) { ms.menu = false; ms.selecting = true }
-            MenuRow("all", "Mark all as read", pal.tiles[1 % pal.tiles.size]) { ms.menu = false; SmsStore.markAllRead(ctx); ms.reload() }
-            MenuRow("star", "Starred messages", pal.tiles[2 % pal.tiles.size]) { ms.menu = false; ms.page = "starred" }
-            MenuRow("clock", "Scheduled", pal.tiles[3 % pal.tiles.size]) { ms.menu = false; ms.page = "scheduled" }
-            MenuRow("trash", "Trash", pal.tiles[4 % pal.tiles.size]) { ms.menu = false; ms.page = "trash" }
-            MenuRow("settings", "Settings", pal.tiles[0]) { ms.menu = false; ms.settingsAsked = true }
-        }
-    }
-}
-
-@Composable
-private fun MenuRow(glyph: String, title: String, tint: Color, onClick: () -> Unit) {
-    val pal = LocalPalette.current
-    Row(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(KomaCorner(12.dp)).background(tint), contentAlignment = Alignment.Center) { Glyph(glyph, pal.ink, 20.dp, 2f) }
-        Spacer(Modifier.width(12.dp))
-        BasicText(title, style = bodyStyle(pal.onGround, 16, medium = true))
-    }
+    CircleBtn("settings", onClick = onSettings)
 }
 
 /** The conversation list. Fills the Phone app's content area; the Phone app supplies the bottom navigation. */
@@ -338,8 +301,12 @@ fun MessagesTab(state: HomeState, ms: MessagesState, book: PhoneBook?, onCall: (
             listState, state.prefs.sliderSide == "right", top = LocalHeaderInset.current, bottom = LocalFooterInset.current,
             label = { idx -> rowAt(idx.coerceAtLeast(lead))?.let { if (it.t.id in pinned && q.isEmpty()) "PINNED" else SmsLogic.dayLabel(it.t.date).uppercase() }.orEmpty() },
         )
-        if (ms.menu) MessagesMenu(state, ms)
-        if (ms.selecting) SelectionBar(state, ms, rows, pinned, onCall = onCall, onMore = { more = true }, onDelete = { ids -> state.confirm(if (ids.size == 1) "Delete this conversation?" else "Delete ${ids.size} conversations?", "Deleted conversations go to the trash in Messages for 30 days, then are gone for good.") { SmsMeta.trashThreads(ctx, ids); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.clearSelection(); ms.reload() } }, modifier = Modifier.align(Alignment.BottomCenter))
+        if (!ms.selecting) Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = LocalFooterInset.current + 12.dp).size(60.dp).clip(KomaCorner(22.dp)).background(pal.tiles[0])
+                .clickable { ms.newTo = emptyList(); ms.newDraft = ""; ms.page = "new" },
+            contentAlignment = Alignment.Center,
+        ) { Glyph("plus", pal.ink, 28.dp, 2.6f) }
+        if (ms.selecting) SelectionBar(state, ms, rows, pinned, onCall = onCall, onMore = { more = true }, onDelete = { ids -> state.confirm(if (ids.size == 1) "Delete this conversation?" else "Delete ${ids.size} conversations?", "Deleted conversations are kept in trash for 30 days.") { SmsMeta.trashThreads(ctx, ids); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.clearSelection(); ms.reload() } }, modifier = Modifier.align(Alignment.BottomCenter))
         if (addCat) NameDialog(state, "New category", "Category name", onDismiss = { addCat = false }) { name -> SmsMeta.addCategory(ctx, name); ms.filter = name.trim(); addCat = false; ms.reload() }
         if (more) Sheet({ more = false }) {
             val ids = ms.selected.toList()
@@ -398,7 +365,7 @@ private fun ThreadItem(
         val readGlyph = if (unread) "check" to "READ" else "bubble" to "UNREAD"
         val ctx = LocalContext.current
         // Pull right: call the person, or pin the chat when it is a brand that cannot be called. Pull left: read or unread.
-        val rightGlyph = if (number != null) "phone" to "CALL" else "pin" to (if (pinned) "UNPIN" else "PIN")
+        val rightGlyph = if (number != null) "phone" to "CALL" else (if (pinned) "unpin" else "pin") to (if (pinned) "UNPIN" else "PIN")
         SwipeActions(
             !ms.selecting, pal,
             rightGlyph.first, rightGlyph.second, readGlyph.first, readGlyph.second,
@@ -444,7 +411,7 @@ private fun SelectionBar(state: HomeState, ms: MessagesState, rows: List<ThreadR
     ActionPill(listOfNotNull<Triple<String, String, () -> Unit>>(
         number?.let { n -> Triple("phone", "Call") { ms.clearSelection(); onCall(n) } },
         Triple("check", "Mark read") { ids.forEach { SmsStore.markRead(ctx, it) }; ms.clearSelection(); ms.reload() },
-        Triple("pin", if (allPinned) "Unpin" else "Pin") { SmsMeta.pin(ctx, ids, !allPinned); ms.clearSelection(); ms.reload() },
+        Triple(if (allPinned) "unpin" else "pin", if (allPinned) "Unpin" else "Pin") { SmsMeta.pin(ctx, ids, !allPinned); ms.clearSelection(); ms.reload() },
         Triple("trash", "Delete") { onDelete(ids) },
         Triple("more", "More", onMore),
     ), modifier)
@@ -501,17 +468,27 @@ private fun NewMessagePage(state: HomeState, ms: MessagesState, book: PhoneBook?
     val attach = remember { AttachHost() }
     var barH by remember { mutableStateOf(0.dp) }
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { if (ms.newTo.isEmpty()) try { focus.requestFocus() } catch (e: Exception) { } }
     val matches = remember(typed, book) {
         val q = typed.trim()
-        if (q.isEmpty() || book == null) emptyList()
+        if (book == null) emptyList()
+        else if (q.isEmpty()) book.contacts.filter { it.starred }.take(10)
         else book.contacts.filter { c -> c.name.contains(q, true) || c.numbers.any { SmsLogic.tail(it).contains(SmsLogic.tail(q).ifEmpty { "\u0000" }) } }.take(8)
     }
     fun add(n: String) { val v = n.trim(); if (v.isNotEmpty() && ms.newTo.none { SmsLogic.same(it, v) }) ms.newTo = ms.newTo + v; typed = "" }
     Box(Modifier.fillMaxSize()) {
     PageFrame {
         PageBar("New message", onBack = { ms.page = null })
-        Row(Modifier.fillMaxWidth().clip(KomaCorner(20.dp)).background(surfaceColor(0.1f)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(KomaCorner(22.dp)).background(surfaceColor(0.1f))
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { focus.requestFocus(); keyboard?.show() }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            BasicText("TO", style = monoStyle(pal.onGround.copy(alpha = 0.5f), 11, bold = true), modifier = Modifier.padding(top = 3.dp, end = 14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ms.newTo.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ms.newTo.forEach { n ->
                         Row(Modifier.clip(KomaPill).background(pal.tiles[0]).clickable { ms.newTo = ms.newTo - n }.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -521,13 +498,14 @@ private fun NewMessagePage(state: HomeState, ms: MessagesState, book: PhoneBook?
                         }
                     }
                 }
-                Field(typed, { typed = it; if (it.endsWith(",") || it.endsWith(";")) add(it.dropLast(1)) }, if (ms.newTo.isEmpty()) "Enter a name or number" else "Add another", keyboard = androidx.compose.ui.text.input.KeyboardType.Text, onDone = { add(typed) })
+                Field(typed, { typed = it; if (it.endsWith(",") || it.endsWith(";")) add(it.dropLast(1)) }, if (ms.newTo.isEmpty()) "Enter a name or number" else "Add another", keyboard = androidx.compose.ui.text.input.KeyboardType.Text, onDone = { add(typed) }, modifier = Modifier.fillMaxWidth(), focus = focus)
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (typed.any { it.isDigit() } && matches.isEmpty()) item("raw") {
                 ListRow("Send to $typed", glyph = "person", tint = pal.tiles[0], onClick = { add(typed) })
             }
+            if (typed.isBlank() && matches.isNotEmpty()) item("starred") { ListHead("STARRED") }
             items(matches, key = { it.id }) { c ->
                 Column(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor(0.06f))) {
                     c.numbers.forEach { n ->
@@ -546,6 +524,12 @@ private fun NewMessagePage(state: HomeState, ms: MessagesState, book: PhoneBook?
         if (!SmsRole.isDefault(ctx)) SetUpBar(state)
         else Box(Modifier.onSizeChanged { barH = with(density) { it.height.toDp() } }) { ComposeBar(
             state, attach, ms.newDraft, { ms.newDraft = it }, enabled = ms.newTo.isNotEmpty() || typed.isNotBlank(), to = { if (typed.isNotBlank()) add(typed); ms.newTo },
+            onScheduled = {
+                // The waiting message shows in its chat, even before that chat has any message in it.
+                val to = ms.newTo
+                ms.newDraft = ""; ms.newTo = emptyList(); ms.page = null
+                ms.chat = Chat(-1L, to)
+            },
             onSent = { to ->
                 val id = SmsStore.threadFor(ctx, to)
                 ms.newDraft = ""; ms.newTo = emptyList(); ms.page = null

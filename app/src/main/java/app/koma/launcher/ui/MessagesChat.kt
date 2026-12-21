@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -87,13 +88,16 @@ private fun copy(ctx: Context, text: String, label: String = "Copied") {
 fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
     val pal = state.palette
     val ctx = LocalContext.current
-    val thread = open.thread
+    val to = remember(open) { open.to }
+    // A chat with someone new has no thread until its first message goes out, so look again when messages change.
+    val thread by produceState(open.thread, open.thread, ms.rev) {
+        value = if (open.thread >= 0) open.thread else withContext(Dispatchers.IO) { SmsStore.threadOf(ctx, to) }
+    }
     DisposableEffect(thread) {
         SmsStore.openThread = thread
         onDispose { SmsStore.openThread = -1L }
     }
     WatchMessages { ms.reload() }
-    val to = remember(open) { open.to }
     val title = remember(to) { to.joinToString(", ") { SmsStore.nameOf(ctx, it) }.ifEmpty { "Message" } }
     val msgs by produceState(emptyList<SmsMsg>(), thread, ms.rev) {
         value = if (thread < 0) emptyList() else withContext(Dispatchers.IO) { SmsStore.messages(ctx, thread) }
@@ -101,6 +105,11 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
     val hidden = remember(ms.rev, msgs) { SmsMeta.trashedMessages(ctx).keys }
     val starred = remember(ms.rev, msgs) { SmsMeta.starred(ctx) }
     val shown = remember(msgs, hidden) { msgs.filter { it.key !in hidden } }
+    // Messages waiting to be sent to this chat show at the bottom of it.
+    val pending = remember(ms.rev, thread, to) {
+        SmsMeta.scheduled(ctx).filter { s -> s.to.size == to.size && s.to.all { a -> to.any { SmsLogic.same(it, a) } } }.sortedByDescending { it.at }
+    }
+    var schedMenu by remember { mutableStateOf<SmsMeta.Scheduled?>(null) }
     LaunchedEffect(msgs) {
         if (thread >= 0 && msgs.any { !it.read && !it.mine }) withContext(Dispatchers.IO) { SmsStore.markRead(ctx, thread); SmsNotes.cancel(ctx, thread) }
     }
@@ -131,7 +140,7 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                 }
                 if (!group && to.isNotEmpty() && reachable) CircleBtn("phone") { PhoneLaunch.dial(ctx, to[0]) }
                 if (thread >= 0) CircleBtn("trash") {
-                    state.confirm("Delete this conversation?", "It goes to the trash in Messages for 30 days, then is gone for good.") {
+                    state.confirm("Delete this conversation?", "Kept in trash for 30 days.") {
                         SmsMeta.trashThreads(ctx, listOf(thread)); Toast.makeText(ctx, "Moved to trash for 30 days", Toast.LENGTH_SHORT).show(); ms.chat = null; ms.reload()
                     }
                 }
@@ -149,6 +158,7 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
                 val rev = shown.asReversed()
+                items(pending, key = { "s" + it.id }) { sc -> ScheduledBubble(state, sc) { schedMenu = sc } }
                 itemsIndexed(rev, key = { _, m -> m.key }) { i, m ->
                     val older = rev.getOrNull(i + 1)
                     val firstOfDay = older == null || SmsLogic.newDay(older.date, m.date)
@@ -164,11 +174,11 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                         )
                     }
                 }
-                if (shown.isEmpty()) item("empty") {
+                if (shown.isEmpty() && pending.isEmpty()) item("empty") {
                     Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) { BasicText("No messages yet", style = bodyStyle(pal.onGround.copy(alpha = 0.5f), 14)) }
                 }
             }
-            FastScroll(listState, state.prefs.sliderSide == "right", reversed = true, top = 8.dp, bottom = 8.dp, label = { idx -> shown.asReversed().getOrNull(idx)?.let { SmsLogic.dayLabel(it.date).uppercase() }.orEmpty() })
+            FastScroll(listState, state.prefs.sliderSide == "right", reversed = true, top = 8.dp, bottom = 8.dp, label = { idx -> shown.asReversed().getOrNull((idx - pending.size).coerceAtLeast(0))?.let { SmsLogic.dayLabel(it.date).uppercase() }.orEmpty() })
             }
             Box(Modifier.onSizeChanged { barH = with(density) { it.height.toDp() } }) {
                 if (picked.isNotEmpty()) {
@@ -184,14 +194,14 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                             picked.clear()
                         },
                         Triple("trash", "Delete") {
-                            state.confirm(if (keys.size == 1) "Delete this message?" else "Delete ${keys.size} messages?", "Kept in the Messages trash for 30 days.") { SmsMeta.trashMessages(ctx, keys); picked.clear(); ms.reload() }
+                            state.confirm(if (keys.size == 1) "Delete this message?" else "Delete ${keys.size} messages?", "Kept in trash for 30 days.") { SmsMeta.trashMessages(ctx, keys); picked.clear(); ms.reload() }
                         },
                     ))
                 } else if (!reachable) Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(KomaCorner(20.dp)).background(surfaceColor(0.1f)).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
                     BasicText("This sender does not accept replies", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 11, bold = true))
                 }
                 else if (!SmsRole.isDefault(ctx)) SetUpBar(state)
-                else ComposeBar(state, attach, draft, { draft = it }, enabled = to.isNotEmpty(), to = { to }, onSent = { ms.reload() })
+                else ComposeBar(state, attach, draft, { draft = it }, enabled = to.isNotEmpty(), to = { to }, onSent = { ms.reload() }, onScheduled = { ms.reload() })
             }
         }
         ReportPill(barH, nav = false)
@@ -205,6 +215,7 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
         }
     }
 
+    schedMenu?.let { sc -> ScheduledMenu(state, sc, { schedMenu = null }) { ms.reload() } }
     menu?.let { m ->
         Sheet({ menu = null }) {
             if (m.body.isNotEmpty()) BasicText(m.body, style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -215,9 +226,9 @@ fun ChatPage(state: HomeState, ms: MessagesState, open: Chat) {
                     if (m.mms) Toast.makeText(ctx, "Pick the picture again to resend", Toast.LENGTH_SHORT).show() else SmsStore.sendText(ctx, to, m.body)
                     ms.reload()
                 })
-                ListRow("Delete", glyph = "trash", tint = pal.tiles[1 % pal.tiles.size], onClick = {
+                DeleteRow("Delete", onClick = {
                     menu = null
-                    state.confirm("Delete this message?", "It goes to the trash in Messages for 30 days, then is gone for good.") { SmsMeta.trashMessages(ctx, listOf(m.key)); ms.reload() }
+                    state.confirm("Delete this message?", "Kept in trash for 30 days.") { SmsMeta.trashMessages(ctx, listOf(m.key)); ms.reload() }
                 })
             }
         }
@@ -335,7 +346,7 @@ private fun LinkCard(state: HomeState, url: String) {
 
 /** The box where a message is written, with the buttons for pictures, voice typing, SIM and scheduling. */
 @Composable
-internal fun ComposeBar(state: HomeState, host: AttachHost, text: String, onText: (String) -> Unit, enabled: Boolean, to: () -> List<String>, onSent: (List<String>) -> Unit) {
+internal fun ComposeBar(state: HomeState, host: AttachHost, text: String, onText: (String) -> Unit, enabled: Boolean, to: () -> List<String>, onSent: (List<String>) -> Unit, onScheduled: () -> Unit = {}) {
     val pal = state.palette
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -388,6 +399,7 @@ internal fun ComposeBar(state: HomeState, host: AttachHost, text: String, onText
     host.schedule = { at ->
         SmsStore.schedule(ctx, to(), text.trim(), at, sub)
         onText("")
+        onScheduled()
         Toast.makeText(ctx, "Scheduled for " + SmsLogic.dayLabel(at) + ", " + SmsLogic.clock(at), Toast.LENGTH_LONG).show()
     }
 
@@ -439,25 +451,84 @@ internal fun AttachSheet(state: HomeState, host: AttachHost) {
             })
         }
     }
-    if (host.mode == 2) {
-        var day by remember { mutableIntStateOf(0) }
-        var minute by remember { mutableIntStateOf(java.time.LocalTime.now().plusHours(1).let { it.hour * 60 + it.minute }) }
-        val today = remember { java.time.LocalDate.now() }
-        fun at(): Long = today.plusDays(day.toLong()).atTime(minute / 60, minute % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        Sheet({ host.mode = 0 }) {
-            BasicText("SCHEDULE SEND", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in 0 until 14) {
-                    val d = today.plusDays(i.toLong())
-                    val label = when (i) { 0 -> "TODAY"; 1 -> "TOMORROW"; else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.getDefault())).uppercase() }
-                    Pill(label, if (day == i) pal.tiles[0] else surfaceColor(0.12f), if (day == i) pal.ink else pal.onGround, height = 36) { day = i }
-                }
+    if (host.mode == 2) SchedulePicker(state, null, "SCHEDULE", { host.mode = 0 }) { host.mode = 0; host.schedule(it) }
+}
+
+/** Day and time pickers for a message that is sent later. [initial] is the time to start on, or null for an hour from now. */
+@Composable
+internal fun SchedulePicker(state: HomeState, initial: Long?, action: String, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    val pal = state.palette
+    val ctx = LocalContext.current
+    val today = remember { java.time.LocalDate.now() }
+    val start = remember { initial?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()) } }
+    var day by remember { mutableIntStateOf(start?.let { java.time.temporal.ChronoUnit.DAYS.between(today, it.toLocalDate()).toInt().coerceIn(0, 13) } ?: 0) }
+    var minute by remember { mutableIntStateOf(start?.let { it.hour * 60 + it.minute } ?: java.time.LocalTime.now().plusHours(1).let { it.hour * 60 + it.minute }) }
+    fun at(): Long = today.plusDays(day.toLong()).atTime(minute / 60, minute % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    Sheet(onDismiss) {
+        BasicText("SCHEDULE SEND", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in 0 until 14) {
+                val d = today.plusDays(i.toLong())
+                val label = when (i) { 0 -> "TODAY"; 1 -> "TOMORROW"; else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.getDefault())).uppercase() }
+                Pill(label, if (day == i) pal.tiles[0] else surfaceColor(0.12f), if (day == i) pal.ink else pal.onGround, height = 36) { day = i }
             }
-            TimeWheels(minute, app.koma.launcher.data.TimeFmt.is24()) { minute = it }
-            Pill("SCHEDULE", pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 48) {
-                val t = at()
-                if (t <= System.currentTimeMillis()) Toast.makeText(ctx, "Pick a time in the future", Toast.LENGTH_SHORT).show()
-                else { host.mode = 0; host.schedule(t) }
+        }
+        TimeWheels(minute, app.koma.launcher.data.TimeFmt.is24()) { minute = it }
+        Pill(action, pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 48) {
+            val t = at()
+            if (t <= System.currentTimeMillis()) Toast.makeText(ctx, "Pick a time in the future", Toast.LENGTH_SHORT).show() else onPick(t)
+        }
+    }
+}
+
+/** A message waiting to be sent, drawn at the bottom of its chat with its time under it. Tapping it opens [ScheduledMenu]. */
+@Composable
+private fun ScheduledBubble(state: HomeState, s: SmsMeta.Scheduled, onOpen: () -> Unit) {
+    val pal = state.palette
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(
+            Modifier.widthIn(max = 300.dp).clip(KomaCorner(22.dp)).background(pal.tiles[0].copy(alpha = 0.25f))
+                .border(2.dp, pal.tiles[0].copy(alpha = 0.6f), KomaCorner(22.dp))
+                .combinedClickable(onClick = onOpen, onLongClick = onOpen).padding(horizontal = 16.dp, vertical = 10.dp),
+        ) { BasicText(s.text, style = bodyStyle(pal.onGround, 16)) }
+        Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Glyph("clock", pal.onGround.copy(alpha = 0.55f), 12.dp, 2f)
+            BasicText(("Scheduled / " + SmsLogic.dayLabel(s.at) + " " + SmsLogic.clock(s.at)).uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9, bold = true))
+        }
+    }
+}
+
+/** What can be done with a waiting message: change its text or time, send it now, or cancel it. [onChanged] runs after any of them. */
+@Composable
+internal fun ScheduledMenu(state: HomeState, s: SmsMeta.Scheduled, onDismiss: () -> Unit, onChanged: () -> Unit) {
+    val pal = state.palette
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var step by remember { mutableIntStateOf(0) }
+    var text by remember { mutableStateOf(s.text) }
+    when (step) {
+        1 -> Sheet(onDismiss) {
+            BasicText("EDIT MESSAGE", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true))
+            Box(Modifier.fillMaxWidth().clip(KomaCorner(16.dp)).background(pal.onGround.copy(alpha = 0.08f)).padding(14.dp)) { Field(text, { text = it }, "Message", singleLine = false) }
+            Pill("SAVE", pal.tiles[0], pal.ink, Modifier.fillMaxWidth(), height = 48) {
+                if (text.isNotBlank()) { SmsStore.editScheduled(ctx, s.id, text.trim(), s.at); onChanged(); onDismiss() }
+            }
+        }
+        2 -> SchedulePicker(state, s.at, "SAVE", onDismiss) { at -> SmsStore.editScheduled(ctx, s.id, s.text, at); onChanged(); onDismiss() }
+        else -> Sheet(onDismiss) {
+            BasicText(s.text, style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            BasicText(("Sends " + SmsLogic.dayLabel(s.at) + ", " + SmsLogic.clock(s.at)).uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10, bold = true))
+            Group {
+                ListRow("Edit message", glyph = "edit", tint = pal.tiles[0], onClick = { step = 1 })
+                ListRow("Change time", glyph = "clock", tint = pal.tiles[1 % pal.tiles.size], onClick = { step = 2 })
+                ListRow("Send now", glyph = "arrow", tint = pal.tiles[2 % pal.tiles.size], onClick = {
+                    onDismiss()
+                    scope.launch {
+                        withContext(Dispatchers.IO) { SmsStore.takeScheduled(ctx, s.id)?.let { SmsStore.sendText(ctx, it.to, it.text, it.sub) } }
+                        onChanged()
+                    }
+                })
+                DeleteRow("Cancel schedule", "The message is discarded") { SmsStore.cancelScheduled(ctx, s.id); onChanged(); onDismiss() }
             }
         }
     }

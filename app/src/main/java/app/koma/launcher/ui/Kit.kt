@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.SolidColor
@@ -159,6 +160,7 @@ fun ListRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    titleColor: Color? = null,
 ) {
     val pal = LocalPalette.current
     Row(
@@ -177,7 +179,7 @@ fun ListRow(
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            BasicText(title, style = bodyStyle(pal.onGround, 16, medium = true))
+            BasicText(title, style = bodyStyle(titleColor ?: pal.onGround, 16, medium = true))
             // Long explanations are left out; short ones are values (a count, the current choice).
             if (sub.isNotEmpty() && sub.length <= 32) BasicText(sub, style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 13), modifier = Modifier.padding(top = 2.dp))
         }
@@ -258,7 +260,7 @@ fun GroupPad(content: @Composable ColumnScope.() -> Unit) {
  * picking one closes it again. Replaces rows of chips.
  */
 @Composable
-fun Dropdown(options: List<Pair<String, String>>, selected: String, title: String? = null, placeholder: String = "", onSelect: (String) -> Unit) {
+fun Dropdown(options: List<Pair<String, String>>, selected: String, title: String? = null, placeholder: String = "", glyph: String? = null, onSelect: (String) -> Unit) {
     val pal = LocalPalette.current
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
     val current = options.firstOrNull { it.first == selected }?.second ?: placeholder
@@ -267,6 +269,10 @@ fun Dropdown(options: List<Pair<String, String>>, selected: String, title: Strin
             Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (glyph != null) {
+                GlyphIcon(glyph, 34.dp, pal.tiles[0], pal.ink, pal.onGround)
+                Spacer(Modifier.width(12.dp))
+            }
             if (title != null) {
                 BasicText(title, style = bodyStyle(pal.onGround, 16, medium = true), modifier = Modifier.weight(1f))
                 BasicText(current, style = monoStyle(pal.onGround.copy(alpha = 0.7f), 11, bold = true), maxLines = 1)
@@ -316,6 +322,7 @@ fun Field(
     keepKeyboard: Boolean = false,
     keyboard: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
     words: Boolean = false,
+    focus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     val pal = LocalPalette.current
     val st = style ?: bodyStyle(pal.onGround, 16)
@@ -336,7 +343,7 @@ fun Field(
             },
         ),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }, onNext = { onDone?.invoke() }),
-        modifier = modifier,
+        modifier = if (focus != null) modifier.focusRequester(focus) else modifier,
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) BasicText(hint, style = st.copy(color = pal.onGround.copy(alpha = 0.4f)))
@@ -913,18 +920,21 @@ fun Sheet(onDismiss: () -> Unit, float: Boolean = true, header: (@Composable Col
 @Composable
 fun ConfirmSheet(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val pal = LocalPalette.current
-    val red = Color(0xFFE5484D)
-    Sheet(onDismiss = onDismiss, float = true) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(52.dp).clip(KomaCorner(18.dp)).background(red.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) { Glyph("trash", red, 26.dp, 2.2f) }
-            BasicText(title, style = dispStyle(pal.onGround, 22), modifier = Modifier.weight(1f))
-        }
-        BasicText(text, style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pill("CANCEL", pal.onGround.copy(alpha = 0.12f), pal.onGround, Modifier.weight(1f), height = 52) { onDismiss() }
-            Pill(action, red, Color.White, Modifier.weight(1f), height = 52) { onDismiss(); onConfirm() }
+    Sheet(onDismiss = onDismiss, float = true, header = { Glyph("trash", pal.onGround, 28.dp, 2f) }) {
+        BasicText(title, style = dispStyle(pal.onGround, 20))
+        if (text.isNotBlank()) BasicText(text, style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
+        Group {
+            DeleteRow(action.lowercase().replaceFirstChar { it.uppercase() }) { onDismiss(); onConfirm() }
+            ListRow("Cancel", "", "close", onClick = onDismiss)
         }
     }
+}
+
+/** A row that deletes something: red text and a red bin. Meant for a list of choices, and for the yes of a confirmation. */
+@Composable
+fun DeleteRow(title: String, sub: String = "", onClick: () -> Unit) {
+    val red = Color(0xFFE5484D)
+    ListRow(title, sub, leading = { Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { Glyph("trash", red, 22.dp, 2.2f) } }, titleColor = red, onClick = onClick)
 }
 
 /**

@@ -4,6 +4,6 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#101010" android:pathData="M54,54m-26,0a26,26 0 1,0 52,0a26,26 0 1,0 -52,0" />
-    <path android:pathData="M42,55L50,63L66,45" android:strokeColor="#A9D3E8" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:fillColor="@color/ic_koma_ink" android:pathData="M54,54m-26,0a26,26 0 1,0 52,0a26,26 0 1,0 -52,0" />
+    <path android:pathData="M42,55L50,63L66,45" android:strokeColor="@color/ic_koma_reminders_bg" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>

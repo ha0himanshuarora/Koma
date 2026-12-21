@@ -42,10 +42,8 @@ import java.util.UUID
 @Composable
 fun TasksScreen(state: HomeState) {
     val pal = state.palette
-    val ctx = LocalContext.current
     var view by remember { mutableStateOf("today") }
     var listSel by remember { mutableStateOf("*") }
-    var text by remember { mutableStateOf("") }
     val today = Tasks.today()
     val all = state.tasks
     val lists = all.map { it.list }.filter { it.isNotEmpty() }.distinct().sorted()
@@ -94,18 +92,9 @@ fun TasksScreen(state: HomeState) {
         }
     }
 
-    // Enter on the keyboard adds what was typed straight away; the + button opens the editor for everything else.
-    fun add(blank: Boolean): String? {
-        val p = Tasks.parse(text)
-        val due = if (p.due >= 0) p.due else if (view == "today" && sel == "*") today else -1L
-        val id = state.addTask(p.text, due, if (sel == "*") "" else sel, p.priority, p.at, if (p.at >= 0) 0 else -1, blank)
-        if (id != null && p.at >= 0) needNotifications(state, ctx)
-        text = ""
-        return id
-    }
-    fun submit() { add(false) }
     fun openNew() {
-        val id = add(true) ?: return
+        val due = if (view == "today" && sel == "*") today else -1L
+        val id = state.addTask("", due, if (sel == "*") "" else sel, 0, -1, -1, true) ?: return
         state.taskNewId = id
         state.taskEditId = id
     }
@@ -121,7 +110,7 @@ fun TasksScreen(state: HomeState) {
             },
             nav = {
                 PillNav(
-                    listOf("cal" to "TODAY", "next" to "UPCOMING", "all" to "ALL", "check" to "DONE"),
+                    listOf("cal" to "TODAY", "calnext" to "UPCOMING", "all" to "ALL", "check" to "DONE"),
                     viewIds.indexOf(if (sel != "*" && view == "all") "all" else view).coerceAtLeast(0),
                 ) { listSel = "*"; view = viewIds[it] }
             },
@@ -179,7 +168,7 @@ fun TasksScreen(state: HomeState) {
                                 "today" -> "Nothing due today."
                                 "upcoming" -> "Nothing coming up."
                                 "done" -> "No finished tasks yet."
-                                else -> "Nothing here yet. Add a task or reminder below."
+                                else -> "Nothing here yet. Tap + to add a task or reminder."
                             },
                             style = bodyStyle(pal.onGround.copy(alpha = 0.6f), 15),
                             modifier = Modifier.padding(top = 16.dp, start = 4.dp),
@@ -193,26 +182,11 @@ fun TasksScreen(state: HomeState) {
             }
 
                 EdgeFades(0.dp, LocalFooterInset.current + 70.dp)
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = LocalFooterInset.current).fillMaxWidth()
-                    .clip(KomaPill).background(pal.ground).background(surfaceColor(0.1f))
-                    .border(1.dp, pal.onGround.copy(alpha = 0.1f), KomaPill)
-                    .padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Glyph("plus", pal.onGround.copy(alpha = 0.4f), 18.dp, 2.2f)
-                Field(text, { text = it }, "New reminder, e.g. call mom 5pm", Modifier.weight(1f).padding(start = 10.dp), onDone = { submit() }, keepKeyboard = true)
-                // Empty: opens the full editor. With words typed: lights up and adds them.
-                val ready = text.isNotBlank()
-                Box(
-                    Modifier.size(48.dp).clip(KomaPill)
-                        .background(if (ready) pal.tiles[0] else pal.onGround.copy(alpha = 0.12f))
-                        .clickable { if (ready) submit() else openNew() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Glyph(if (ready) "check" else "plus", if (ready) pal.ink else pal.onGround, 22.dp, 2.6f)
-                }
-            }
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = LocalFooterInset.current + 6.dp).size(60.dp)
+                    .clip(KomaCorner(22.dp)).background(pal.tiles[0]).clickable { openNew() },
+                contentAlignment = Alignment.Center,
+            ) { Glyph("plus", pal.ink, 26.dp, 2.6f) }
             }
             Spacer(Modifier.height(2.dp))
         }
@@ -342,7 +316,7 @@ private fun TaskEditor(state: HomeState, t: Task, lists: List<String>) {
                 add("week" to "NEXT WEEK")
                 if (dueId == "custom") add("custom" to Tasks.full(t.due).uppercase())
             }
-            Dropdown(opts, dueId, "Due") { id ->
+            Dropdown(opts, dueId, "Due", glyph = "cal") { id ->
                 edit { x ->
                     when (id) {
                         "none" -> x.copy(due = -1, repeat = 0, at = -1, remind = -1)
@@ -354,7 +328,7 @@ private fun TaskEditor(state: HomeState, t: Task, lists: List<String>) {
                 }
             }
             if (t.due >= 0) {
-                ListRow("Date", Tasks.full(t.due), trailing = {
+                ListRow("Date", Tasks.full(t.due), glyph = "cal", trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RoundBtn("back") { edit { x -> x.copy(due = x.due - 1) } }
                         RoundBtn("chev") { edit { x -> x.copy(due = x.due + 1) } }
@@ -370,16 +344,16 @@ private fun TaskEditor(state: HomeState, t: Task, lists: List<String>) {
                         needNotifications(state, ctx)
                     }
                 }
-                if (t.at >= 0) ListRow("Clear time", "Back to a plain task", onClick = { edit { x -> x.copy(at = -1, remind = -1) }; timeOpen = false })
+                if (t.at >= 0) ListRow("Clear time", "Back to a plain task", glyph = "close", onClick = { edit { x -> x.copy(at = -1, remind = -1) }; timeOpen = false })
             }
             if (t.at >= 0) {
                 val idx = Tasks.remindMins.indexOf(t.remind).coerceAtLeast(0)
-                Dropdown(Tasks.remindNames.mapIndexed { i, s -> Tasks.remindMins[i].toString() to s.uppercase() }, Tasks.remindMins[idx].toString(), "Remind") { v ->
+                Dropdown(Tasks.remindNames.mapIndexed { i, s -> Tasks.remindMins[i].toString() to s.uppercase() }, Tasks.remindMins[idx].toString(), "Remind", glyph = "alarm") { v ->
                     edit { x -> x.copy(remind = v.toInt()) }
                     if (v.toInt() >= 0) needNotifications(state, ctx)
                 }
             }
-            Dropdown(Tasks.repeatNames.mapIndexed { i, s -> i.toString() to s.uppercase() }, t.repeat.toString(), "Repeat") { v ->
+            Dropdown(Tasks.repeatNames.mapIndexed { i, s -> i.toString() to s.uppercase() }, t.repeat.toString(), "Repeat", glyph = "refresh") { v ->
                 edit { x ->
                     val r = v.toInt()
                     x.copy(repeat = r, due = if (r != 0 && x.due < 0) today else x.due)
@@ -388,11 +362,11 @@ private fun TaskEditor(state: HomeState, t: Task, lists: List<String>) {
         }
 
         Group("ORGANISE") {
-            Dropdown(Tasks.priorityNames.mapIndexed { i, s -> i.toString() to s.uppercase() }, t.priority.toString(), "Priority") { v ->
+            Dropdown(Tasks.priorityNames.mapIndexed { i, s -> i.toString() to s.uppercase() }, t.priority.toString(), "Priority", glyph = "flag") { v ->
                 edit { x -> x.copy(priority = v.toInt()) }
             }
             val names = (lists + listOf(t.list)).filter { it.isNotEmpty() }.distinct()
-            Dropdown(listOf("" to "INBOX") + names.map { it to it.uppercase() }, t.list, "List") { v -> edit { x -> x.copy(list = v) } }
+            Dropdown(listOf("" to "INBOX") + names.map { it to it.uppercase() }, t.list, "List", glyph = "tasks") { v -> edit { x -> x.copy(list = v) } }
             GroupPad {
                 Field(
                     newList, { newList = it.take(24) }, "Or a new list", field,
@@ -446,12 +420,13 @@ private fun TaskEditor(state: HomeState, t: Task, lists: List<String>) {
             ListRow(
                 if (t.done) "Reopen task" else "Mark as done",
                 if (!t.done && t.repeat != 0) "Moves to its next date" else "",
+                glyph = "check",
                 onClick = {
                     state.toggleTask(t.id)
                     close()
                 },
             )
-            ListRow("Delete task", "Remove it for good", onClick = { state.deleteTask(t.id) })
+            ListRow("Delete task", leading = { Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { Glyph("trash", Decline, 22.dp, 2.2f) } }, titleColor = Decline, onClick = { state.deleteTask(t.id) })
         }
     }
 }

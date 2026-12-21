@@ -242,6 +242,8 @@ class Prefs(sp: SharedPreferences) {
     /** Look of the full screen alarm and timer: classic, quiet, tiles, split or orbit. */
     var ringStyle by Pref(sp, "ring_style", "classic")
     var notesGrid by Pref(sp, "notes_grid", true)
+    /** How notes are ordered after pinned ones: "updated", "created" or "title". */
+    var notesSort by Pref(sp, "notes_sort", "updated")
     // The app the clock tile opens ("package/activity"); empty = find the phone's clock app.
     var clockApp by Pref(sp, "clock_app", "")
     // Weather tile: "auto" | "c" | "f"; a chosen place as "lat|lon|Name" (empty = this phone's location).

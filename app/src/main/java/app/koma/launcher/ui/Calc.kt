@@ -540,7 +540,7 @@ private fun sharedCalc(ctx: Context): CalcModel = sharedModel ?: CalcModel(ctx.a
 
 // ---- screen ------------------------------------------------------------------------------------
 
-private val modeNames = listOf("BASIC", "SCIENTIFIC", "PROGRAMMER", "CONVERT")
+private val modeNames = listOf("BASIC", "SCIENTIFIC", "PROGRAMMER", "CONVERT", "TOOLS")
 
 @Composable
 fun CalcApp(state: HomeState) = CalcBody(state)
@@ -566,6 +566,7 @@ private fun CalcBody(state: HomeState) {
     val m = remember { sharedCalc(ctx) }
     var history by remember { mutableStateOf(false) }
     var picking by remember { mutableIntStateOf(0) }
+    val nav = remember { ToolsNav() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -578,6 +579,7 @@ private fun CalcBody(state: HomeState) {
 
     val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     LaunchedEffect(m.mode) { history = false }
+    androidx.activity.compose.BackHandler(enabled = m.mode == 4 && nav.tool != null) { nav.tool = null }
 
     @Composable
     fun ModeTabs(modifier: Modifier) {
@@ -595,10 +597,10 @@ private fun CalcBody(state: HomeState) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(pal.ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleBtn("back") { state.back() }
+                CircleBtn("back") { if (m.mode == 4 && nav.tool != null) nav.tool = null else state.back() }
                 Column(Modifier.weight(if (land) 0.55f else 1f).padding(start = 14.dp)) {
                     BasicText("Calculator", style = dispStyle(pal.onGround, 30), maxLines = 1)
-                    BasicText(modeNames[m.mode] + if (m.mode < 2 && m.memSet) "  /  M" else "", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
+                    BasicText((if (m.mode == 4) nav.tool?.name?.uppercase() else null) ?: (modeNames[m.mode]) + if (m.mode < 2 && m.memSet) "  /  M" else "", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 10), maxLines = 1)
                 }
                 if (land) ModeTabs(Modifier.weight(1.6f).padding(horizontal = 12.dp))
                 if (m.mode == 3 && m.cat == 0) {
@@ -611,10 +613,11 @@ private fun CalcBody(state: HomeState) {
                 when (m.mode) {
                     0, 1 -> CalcPad(m, sci = m.mode == 1, history = history, onHistory = { history = it })
                     2 -> ProgPad(m, land)
-                    else -> ConvertPage(m, land) { picking = it }
+                    3 -> ConvertPage(m, land) { picking = it }
+                    else -> ToolsPage(nav)
                 }
             }
-            if (!land) PillNav(listOf("calc" to "BASIC", "bolt" to "SCIENTIFIC", "widget" to "PROGRAMMER", "swap" to "CONVERT"), m.mode) { m.mode = it }
+            if (!land) PillNav(listOf("calc" to "BASIC", "bolt" to "SCIENTIFIC", "widget" to "PROGRAMMER", "swap" to "CONVERT", "all" to "TOOLS"), m.mode) { m.mode = it }
             else Spacer(Modifier.height(10.dp))
         }
         if (picking != 0) {

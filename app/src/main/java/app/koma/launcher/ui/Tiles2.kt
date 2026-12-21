@@ -503,7 +503,7 @@ fun NoteTile(w: Int, h: Int, bg: Color, ink: Color, notes: List<Note>, onOpen: (
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 BasicText("NOTES", style = label(ink.copy(alpha = 0.7f), 10.sp, bold = true))
                 val first = notes.firstOrNull()
-                NoteLine(first?.let { Notes.heading(it) } ?: "No notes yet", first?.let { noteTone(tiles, it) } ?: ink, ink, 16, null) { onOpen(first?.id) }
+                NoteLine(first?.let { Notes.heading(it) } ?: "No notes yet", first?.let { noteTone(tiles, it, ink.copy(alpha = 0.35f)) } ?: ink, ink, 16, null) { onOpen(first?.id) }
             }
             Add(36)
         }
@@ -517,7 +517,7 @@ fun NoteTile(w: Int, h: Int, bg: Color, ink: Color, notes: List<Note>, onOpen: (
         if (notes.isEmpty()) BasicText("No notes yet. Tap + to write one.", style = display(14.sp, ink, 0.em, 1.05f))
         notes.take(if (h >= 3) 6 else 3).forEach { n ->
             val time = if (w >= 4) Instant.ofEpochMilli(n.updated).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(pattern)).uppercase() else null
-            NoteLine(Notes.heading(n), noteTone(tiles, n), ink, 15, time) { onOpen(n.id) }
+            NoteLine(Notes.heading(n), noteTone(tiles, n, ink.copy(alpha = 0.35f)), ink, 15, time) { onOpen(n.id) }
         }
     }
 }

@@ -887,7 +887,9 @@ private fun outlineLook(text: String, style: TextStyle, tf: android.graphics.Typ
     // With a set line height the digits are centred in their line; otherwise they sit on the font's own baseline.
     val base = if (lhs.isEm || lhs.isSp) lh / 2f + cap / 2f else -fm.ascent
     val lines = text.split('\n')
-    return OutlineLook(lines, p, lh, base, lines.maxOf { p.measureText(it) }, lh * lines.size)
+    // Tight letter spacing also trims the last character's advance, so its ink would run past the measured width and be cut off.
+    val trim = (-p.letterSpacing * sizePx).coerceAtLeast(0f)
+    return OutlineLook(lines, p, lh, base, lines.maxOf { p.measureText(it) } + trim, lh * lines.size)
 }
 
 /**

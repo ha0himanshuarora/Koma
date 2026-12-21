@@ -153,7 +153,7 @@ fun CallHistory(entries: List<CallEntry>, pal: Palette, onClear: (() -> Unit)? =
                 leading = { CallTypeTile(e.type, e.video, e.seconds, pal.tiles[(e.type) % pal.tiles.size], pal.ink) },
             )
         }
-        if (onClear != null) ListRow("Delete call history", "Also removes these calls from the phone's log", "trash", pal.tiles[4 % pal.tiles.size], onClick = onClear)
+        if (onClear != null) DeleteRow("Delete call history", "Also removes these calls from the phone's log", onClick = onClear)
     }
 }
 
@@ -238,7 +238,7 @@ fun VoicemailPage(state: HomeState, book: PhoneBook?, onBack: () -> Unit) {
                                         }
                                     }
                                 }
-                                Pill("DELETE", surfaceColor(0.14f), pal.onGround, height = 32) { state.confirm("Delete this voicemail?", "It is removed from this phone and cannot be brought back.") { if (playing == m.id) stop(); if (Voicemail.delete(ctx, m)) tick++ } }
+                                Pill("DELETE", surfaceColor(0.14f), pal.onGround, height = 32) { state.confirm("Delete this voicemail?", "This can't be undone.") { if (playing == m.id) stop(); if (Voicemail.delete(ctx, m)) tick++ } }
                             }
                         })
                 }

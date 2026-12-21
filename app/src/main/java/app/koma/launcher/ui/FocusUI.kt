@@ -297,6 +297,7 @@ private fun SubTabs(tab: Int, onTab: (Int) -> Unit) {
 fun FocusScreen(state: HomeState, embedded: Boolean = false) {
     val pal = state.palette
     var tab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state.focusTabReq) { state.focusTabReq?.let { tab = it; state.focusTabReq = null } }
     var bags by remember { mutableStateOf(Bags.parse(state.prefs.bags)) }
     var bagIdx by remember { mutableIntStateOf(bags.indexOfFirst { it.id == state.prefs.focusBag }.coerceAtLeast(0)) }
     var minutes by remember { mutableIntStateOf(state.prefs.focusMinutes.coerceIn(1, 480)) }
@@ -726,7 +727,7 @@ private fun BagEdit(state: HomeState, bag: Bag, isNew: Boolean, canDelete: Boole
         if (isNew) "New bag" else "Bag", "FOCUS / BAGS", onBack = onClose, scroll = false,
         actions = {
             if (canDelete) {
-                Pill("DELETE", pal.onGround.copy(alpha = 0.14f), pal.onGround) { onDelete() }
+                Pill("DELETE", pal.onGround.copy(alpha = 0.14f), pal.onGround) { state.confirm("Delete this bag?", "The apps in it stay installed.") { onDelete() } }
                 Spacer(Modifier.width(6.dp))
             }
             Pill("SAVE", pal.tiles[0], pal.ink) { onSave(bag.copy(name = name.ifBlank { "Bag" }, apps = sel.toList())) }

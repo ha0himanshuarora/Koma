@@ -35,6 +35,19 @@ data class Note(
     val archived: Boolean = false,
     val trashed: Long = 0,
     val created: Long = 0,
+    /** The id of the [NoteFolder] it sits in; empty = top level. */
+    val folder: String = "",
+)
+
+/** A folder for notes, inside another folder when [parent] is set. color -1 = none; icon is a glyph name. */
+data class NoteFolder(
+    val id: String,
+    val name: String,
+    val parent: String = "",
+    val color: Int = -1,
+    val icon: String = "folder",
+    val pinned: Boolean = false,
+    val created: Long = 0,
 )
 
 data class Sub(val id: String, val text: String, val done: Boolean = false)
@@ -63,6 +76,7 @@ data class Task(
 /** Notes and tasks live on the phone in two small JSON files. */
 class Library(context: Context) {
     private val notesFile = JsonFile(context, "notes.json")
+    private val noteFoldersFile = JsonFile(context, "note_folders.json")
     private val tasksFile = JsonFile(context, "tasks.json")
 
     fun loadNotes(): List<Note> = try {
@@ -72,7 +86,7 @@ class Library(context: Context) {
             Note(
                 o.getString("id"), o.optString("title"), o.optString("body"), o.optLong("updated"), o.optInt("color", -1), o.optBoolean("pinned"),
                 kind = o.optInt("kind"), label = o.optString("label"), archived = o.optBoolean("archived"),
-                trashed = o.optLong("trashed"), created = o.optLong("created"),
+                trashed = o.optLong("trashed"), created = o.optLong("created"), folder = o.optString("folder"),
             )
         }
     } catch (e: Exception) {
@@ -86,10 +100,34 @@ class Library(context: Context) {
                 JSONObject().put("id", it.id).put("title", it.title).put("body", it.body)
                     .put("updated", it.updated).put("color", it.color).put("pinned", it.pinned)
                     .put("kind", it.kind).put("label", it.label).put("archived", it.archived)
-                    .put("trashed", it.trashed).put("created", it.created)
+                    .put("trashed", it.trashed).put("created", it.created).put("folder", it.folder)
             )
         }
         notesFile.write(a.toString())
+    }
+
+    fun loadNoteFolders(): List<NoteFolder> = try {
+        val a = JSONArray(noteFoldersFile.read() ?: "[]")
+        List(a.length()) { i ->
+            val o = a.getJSONObject(i)
+            NoteFolder(
+                o.getString("id"), o.optString("name"), o.optString("parent"), o.optInt("color", -1),
+                o.optString("icon").ifEmpty { "folder" }, o.optBoolean("pinned"), o.optLong("created"),
+            )
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    fun saveNoteFolders(folders: List<NoteFolder>) {
+        val a = JSONArray()
+        folders.forEach {
+            a.put(
+                JSONObject().put("id", it.id).put("name", it.name).put("parent", it.parent).put("color", it.color)
+                    .put("icon", it.icon).put("pinned", it.pinned).put("created", it.created)
+            )
+        }
+        noteFoldersFile.write(a.toString())
     }
 
     fun loadTasks(): List<Task> = try {

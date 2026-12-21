@@ -32,6 +32,7 @@ import app.koma.launcher.data.LayoutStore
 import app.koma.launcher.data.Library
 import app.koma.launcher.data.MediaWatcher
 import app.koma.launcher.data.Note
+import app.koma.launcher.data.NoteFolder
 import app.koma.launcher.data.Notes
 import app.koma.launcher.data.Prefs
 import app.koma.launcher.data.Task
@@ -178,10 +179,27 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
     /** "wallpaper", "lock", "picture", "palette" or "none": where the current colours came from. */
     var wallpaperSource by mutableStateOf("none")
         private set
-    var notes by mutableStateOf(library.loadNotes().filter { it.trashed == 0L || System.currentTimeMillis() - it.trashed < Notes.BIN_MS })
+    var notes by mutableStateOf(emptyList<Note>())
+        private set
+    var noteFolders by mutableStateOf(emptyList<NoteFolder>())
         private set
     var tasks by mutableStateOf(library.loadTasks())
         private set
+
+    init { loadNotesData() }
+
+    /** Reads notes and their folders from disk, turning old labels into folders the first time. */
+    private fun loadNotesData() {
+        val all = library.loadNotes()
+        val fs = library.loadNoteFolders()
+        val m = Notes.migrateLabels(all, fs)
+        if (m != null) {
+            library.saveNotes(m.first)
+            library.saveNoteFolders(m.second)
+        }
+        noteFolders = m?.second ?: fs
+        notes = (m?.first ?: all).filter { it.trashed == 0L || System.currentTimeMillis() - it.trashed < Notes.BIN_MS }
+    }
 
     /**
      * Set when a Koma app runs in a window of its own (see KomaAppActivity): going home then closes that window
@@ -202,7 +220,7 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
         if (!edit && store.exists()) tiles = store.load()
         dock = loadDock()
         folders = app.koma.launcher.data.Folders.parse(prefs.foldersJson)
-        notes = library.loadNotes().filter { it.trashed == 0L || System.currentTimeMillis() - it.trashed < Notes.BIN_MS }
+        loadNotesData()
         tasks = library.loadTasks()
         clock.refresh()
         if (Visibility.pendingEdit) {
@@ -253,6 +271,8 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
         clockPage = null
         open(Screen.Clock)
     }
+    /** A page of Focus to show next time it is on screen (from a notification), then cleared. */
+    var focusTabReq by mutableStateOf<Int?>(null)
     var focusActive by mutableStateOf<FocusActive?>(null)
         private set
 
@@ -1133,6 +1153,30 @@ class HomeState(private val context: Context) : app.koma.launcher.data.Syncable 
         val list = if (notes.any { it.id == n.id }) notes.map { if (it.id == n.id) stamped else it } else notes + stamped
         notes = sortedNotes(list)
         library.saveNotes(notes)
+    }
+
+    fun saveNoteFolder(f: NoteFolder) {
+        noteFolders = if (noteFolders.any { it.id == f.id }) noteFolders.map { if (it.id == f.id) f else it } else noteFolders + f
+        library.saveNoteFolders(noteFolders)
+    }
+
+    /** Removes a folder; what was inside moves up to the folder's parent. */
+    fun deleteNoteFolder(id: String) {
+        val f = noteFolders.firstOrNull { it.id == id } ?: return
+        noteFolders = noteFolders.filterNot { it.id == id }.map { if (it.parent == id) it.copy(parent = f.parent) else it }
+        notes = notes.map { if (it.folder == id) it.copy(folder = f.parent) else it }
+        library.saveNoteFolders(noteFolders)
+        library.saveNotes(notes)
+    }
+
+    /** Adds an imported note inside the folders named by [path], making any that do not exist yet. */
+    fun importNote(path: List<String>, n: Note) {
+        var parent = ""
+        path.forEach { name ->
+            val found = noteFolders.firstOrNull { it.parent == parent && it.name.equals(name, true) }
+            parent = found?.id ?: NoteFolder(java.util.UUID.randomUUID().toString(), name, parent, created = System.currentTimeMillis()).also { saveNoteFolder(it) }.id
+        }
+        saveNote(n.copy(folder = parent))
     }
 
     private fun changeNote(id: String, f: (Note) -> Note) {

@@ -171,7 +171,8 @@ fun PhoneApp(state: HomeState) {
     // The search box in Recents and Contacts opens from the button in the header.
     var searching by remember { mutableStateOf(false) }
     val msgs = remember { MessagesState() }
-    androidx.compose.runtime.LaunchedEffect(msgs.settingsAsked) { if (msgs.settingsAsked) { msgs.settingsAsked = false; settingsSeg = 1; settings = true } }
+    // A page asked for from Messages settings (starred, scheduled, trash) shows on the Messages tab, so settings closes.
+    androidx.compose.runtime.LaunchedEffect(msgs.page) { if (msgs.page != null) { settings = false; if (tab != 3) tab = 3 } }
     // Calls picked in Recents by a long press; while any are picked the list is in selection mode.
     val picked = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     var roleTick by remember { mutableIntStateOf(0) }
@@ -363,7 +364,7 @@ fun PhoneApp(state: HomeState) {
                 onNewGroup = { t, acc -> ContactStore.createGroup(ctx, t, acc) },
                 onClose = { editor = null; editorPhoto = null },
                 onSave = { saveEditor(ed, it) },
-                onDelete = ed.contactId?.let { id -> { state.confirm("Delete ${ed.name.ifBlank { "this contact" }}?", "Kept in the Phone trash for 30 days.") { deleteContact(id) } } },
+                onDelete = ed.contactId?.let { id -> { state.confirm("Delete ${ed.name.ifBlank { "this contact" }}?", "Kept in trash for 30 days.") { deleteContact(id) } } },
             )
             dupAsk?.let { q ->
                 val first = q.matches.first()
@@ -443,7 +444,7 @@ fun PhoneApp(state: HomeState) {
         actions = {
             if ((tab == 0 || tab == 1) && picked.isEmpty()) CircleBtn("search", accent = searching || query.isNotEmpty()) { if (searching || query.isNotEmpty()) { searching = false; query = "" } else searching = true }
             if (tab == 1 && picked.isEmpty()) CircleBtn("plus") { startNew() }
-            if (tab == 3) MessagesActions(msgs)
+            if (tab == 3) MessagesActions(msgs) { settingsSeg = 1; settings = true }
             else if (picked.isNotEmpty()) {
                 val allCalls = snap?.let { buildItems(it, tab, query.trim(), groupTitle) }.orEmpty().filterIsInstance<Section>().flatMap { it.rows }.map { it.key }
                 val all = allCalls.isNotEmpty() && picked.size >= allCalls.size
@@ -578,12 +579,12 @@ fun PhoneApp(state: HomeState) {
                 if (tab == 0) {
                     val calls = pickedRows.filterIsInstance<CallEntryRow>()
                     val n = calls.sumOf { it.group.ids.size }
-                    state.confirm(if (n == 1) "Delete this call?" else "Delete $n calls?", "Removed from the call log for good.") { deleteCalls(calls) }
+                    state.confirm(if (n == 1) "Delete this call?" else "Delete $n calls?", "This can't be undone.") { deleteCalls(calls) }
                 } else {
                     val people = pickedRows.filterIsInstance<PersonEntry>().map { it.contact }
                     state.confirm(
                         if (people.size == 1) "Delete ${people[0].name}?" else "Delete ${people.size} contacts?",
-                        "Kept in the Phone trash for 30 days.",
+                        "Kept in trash for 30 days.",
                     ) { deleteContacts(people) }
                 }
             }
@@ -622,7 +623,7 @@ private fun SimSheet(state: HomeState, number: String, who: String, name: String
     val pal = state.palette
     val ctx = LocalContext.current
     val sims = remember { PhoneSims.usable(ctx, video) }
-    var keep by remember { mutableStateOf(true) }
+    var keep by remember { mutableStateOf(false) }
     Sheet(onDismiss = onDismiss) {
         BasicText(if (video) "VIDEO CALL WITH" else "CALL WITH", style = monoStyle(pal.onGround.copy(alpha = 0.6f), 11, bold = true))
         BasicText(number, style = dispStyle(pal.onGround, 24), maxLines = 1)

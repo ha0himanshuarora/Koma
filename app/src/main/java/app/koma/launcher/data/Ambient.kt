@@ -58,7 +58,8 @@ object Ambient {
                 return
             }
             applyVolume()
-            handler.postDelayed(this, if (left <= FADE_MS) 400L else 1000L)
+            // The volume only changes during the last fade, so sleep until then instead of waking every second for hours.
+            handler.postDelayed(this, if (left <= FADE_MS) 400L else (left - FADE_MS).coerceAtLeast(1000L))
         }
     }
 

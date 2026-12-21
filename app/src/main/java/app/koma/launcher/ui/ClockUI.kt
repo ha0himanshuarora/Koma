@@ -365,9 +365,7 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
     }
 
     var sel by remember { mutableStateOf(setOf<String>()) }
-    var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(open) { sel = emptySet() }
-    LaunchedEffect(sel) { confirm = false }
     BackHandler(enabled = sel.isNotEmpty()) { sel = emptySet() }
 
     @Composable
@@ -430,8 +428,9 @@ private fun AlarmsPage(state: HomeState, now: ZonedDateTime, open: String?, setO
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("TURN ON", surfaceColor(0.12f), pal.onGround, Modifier.weight(1f), height = 42) { clock.setAll(sel, true); needNotifications(state, ctx); sel = emptySet() }
                 Pill("TURN OFF", surfaceColor(0.12f), pal.onGround, Modifier.weight(1f), height = 42) { clock.setAll(sel, false); sel = emptySet() }
-                Pill(if (confirm) "SURE?" else "DELETE", pal.onGround, pal.ground, Modifier.weight(1f), height = 42) {
-                    if (confirm) { clock.deleteMany(sel); sel = emptySet() } else confirm = true
+                Pill("DELETE", Color(0xFFE5484D), Color.White, Modifier.weight(1f), height = 42) {
+                    val ids = sel
+                    state.confirm("Delete ${ids.size} alarm${if (ids.size == 1) "" else "s"}?", "") { clock.deleteMany(ids); sel = emptySet() }
                 }
             }
         }
@@ -600,8 +599,8 @@ private fun AlarmEditor(state: HomeState, a: Alarm, isNew: Boolean, onDone: () -
             ChipRow(listOf("" to "No group") + state.clock.groups.map { it.id to it.name }, group, title = "Group") { group = it }
         }
         if (!isNew) {
-            Box(Modifier.fillMaxWidth().height(44.dp).clip(KomaPill).clickable { state.clock.delete(a.id); onDone() }, contentAlignment = Alignment.Center) {
-                BasicText("DELETE ALARM", style = monoStyle(pal.onGround.copy(alpha = 0.55f), 11, bold = true))
+            Box(Modifier.fillMaxWidth().height(44.dp).clip(KomaPill).clickable { state.confirm("Delete this alarm?", "") { state.clock.delete(a.id); onDone() } }, contentAlignment = Alignment.Center) {
+                BasicText("DELETE ALARM", style = monoStyle(Color(0xFFE5484D), 11, bold = true))
             }
         }
         SlideTrack("SLIDE TO SAVE", "check", reverse = false, knobBg = pal.onGround, knobInk = pal.ground) {

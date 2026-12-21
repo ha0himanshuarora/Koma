@@ -1,5 +1,7 @@
 package app.koma.launcher.data
 
+import app.koma.launcher.R
+
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -128,15 +130,13 @@ object RoutineAlerts {
         val fmt = DateTimeFormatter.ofPattern(if (TimeFmt.is24Saved(ctx)) "HH:mm" else "h:mm a", Locale.getDefault())
         val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(fmt).uppercase()
         val mins = ((at - System.currentTimeMillis() + 30_000L) / 60_000L).coerceAtLeast(1L)
-        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
-            PendingIntent.getActivity(ctx, 7603, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        }
+        val open = Dest.clock(ctx, 4, 2)
         val skip = PendingIntent.getBroadcast(
             ctx, SKIP_CODE, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_SKIP).putExtra("id", p.id).putExtra("start", at),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = Notification.Builder(ctx, CH)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_clock)
             .setContentTitle("${p.name} starts in $mins min")
             .setContentText("Focus begins at $time" + if (p.strict) " (strict)" else "")
             .setContentIntent(open).setAutoCancel(true)

@@ -159,7 +159,7 @@ class RingService : Service() {
 
     private fun placeholder(): Notification {
         channel()
-        return Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Clock").build()
+        return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_clock).setContentTitle("Clock").build()
     }
 
     private fun begin(intent: Intent) {
@@ -234,7 +234,7 @@ class RingService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = Notification.Builder(this, if (quiet) CHANNEL_QUIET else CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_clock)
             .setOnlyAlertOnce(true)
             .setContentTitle(info.title)
             .setContentText((info.time + " " + info.suffix).trim())
@@ -515,10 +515,6 @@ object ClockNotif {
         nm(ctx).createNotificationChannel(NotificationChannel(CH, "Clock", NotificationManager.IMPORTANCE_LOW))
     }
 
-    private fun open(ctx: Context): PendingIntent? = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
-        PendingIntent.getActivity(ctx, 7004, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    }
-
     private fun act(ctx: Context, action: String, code: Int, id: String = ""): PendingIntent = PendingIntent.getBroadcast(
         ctx, code, Intent(ctx, AlarmReceiver::class.java).setAction(action).putExtra("id", id),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -534,10 +530,10 @@ object ClockNotif {
             nm(ctx).createNotificationChannel(NotificationChannel(REMINDER_CH, "Reminders", NotificationManager.IMPORTANCE_HIGH))
             val nid = reminderId(t.id)
             val n = Notification.Builder(ctx, REMINDER_CH)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.ic_stat_reminders)
                 .setContentTitle(t.text.ifBlank { "Reminder" })
                 .setContentText(whenText)
-                .setContentIntent(open(ctx))
+                .setContentIntent(Dest.task(ctx, t.id))
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setAutoCancel(true)
                 .addAction(Notification.Action.Builder(null, "Done", act(ctx, ReminderCtl.ACTION_DONE, nid, t.id)).build())
@@ -564,11 +560,11 @@ object ClockNotif {
         return ClockMath.parts(t.hour, t.minute, TimeFmt.is24Saved(ctx))
     }
 
-    private fun base(ctx: Context, title: String, text: String) = Notification.Builder(ctx, CH)
-        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+    private fun base(ctx: Context, title: String, text: String, tab: Int = 0, focusTab: Int = -1) = Notification.Builder(ctx, CH)
+        .setSmallIcon(R.drawable.ic_stat_clock)
         .setContentTitle(title)
         .setContentText(text)
-        .setContentIntent(open(ctx))
+        .setContentIntent(Dest.clock(ctx, tab, focusTab))
         .setOnlyAlertOnce(true)
 
     private val handler = android.os.Handler(Looper.getMainLooper())
@@ -661,7 +657,7 @@ object ClockNotif {
         e.putInt("android.ongoingActivityNoti.actionType", 1)
         e.putInt("android.ongoingActivityNoti.actionPrimarySet", 0)
         try {
-            e.putParcelable("android.ongoingActivityNoti.chipIcon", android.graphics.drawable.Icon.createWithResource(cx!!, android.R.drawable.ic_lock_idle_alarm))
+            e.putParcelable("android.ongoingActivityNoti.chipIcon", android.graphics.drawable.Icon.createWithResource(cx!!, R.drawable.ic_stat_clock))
         } catch (x: Exception) {
         }
         e.putString("android.substName", "Koma")
@@ -755,7 +751,7 @@ object ClockNotif {
             val pct = if (len > 0L) (((len - left) * 100L) / len).toInt().coerceIn(0, 100) else 0
             val title = "Timer"
             val text = leftText(left) + ", rings at ${fmt(ctx, end)}"
-            val tb = base(ctx, title, text).setShowWhen(true).setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
+            val tb = base(ctx, title, text, 3).setShowWhen(true).setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
             val n = live(withProgress(tb, pct), title, text, chipText(left), accent = 1)
                 .setOngoing(true)
                 .addAction(Notification.Action.Builder(null, "+1 min", act(ctx, Ring.ACTION_TIMER_ADD, 7110)).build())
@@ -772,7 +768,7 @@ object ClockNotif {
         try {
             channel(ctx)
             stopTick(TIMER_ID)
-            val n = base(ctx, "Timer paused", "${chipText(left)} left")
+            val n = base(ctx, "Timer paused", "${chipText(left)} left", 3)
                 .setOngoing(true).setShowWhen(false)
                 .addAction(Notification.Action.Builder(null, "+1 min", act(ctx, Ring.ACTION_TIMER_ADD, 7110)).build())
                 .addAction(Notification.Action.Builder(null, "Cancel", act(ctx, Ring.ACTION_TIMER_CANCEL, 7111)).build())
@@ -787,6 +783,7 @@ object ClockNotif {
     fun focus(ctx: Context, name: String?, start: Long, until: Long, strict: Boolean) {
         try {
             if (name == null) {
+                FocusEnd.cancel(ctx)
                 if (lastFocus != 0L) nm(ctx).cancel(FOCUS_ID)
                 lastFocus = 0L
                 stopTick(FOCUS_ID)
@@ -794,6 +791,7 @@ object ClockNotif {
             }
             if (lastFocus == until && ticks.containsKey(FOCUS_ID)) return
             lastFocus = until
+            FocusEnd.schedule(ctx, until)
             postFocus(ctx, name, start, until, strict)
             tickFor(ctx, FOCUS_ID) {
                 val left = until - System.currentTimeMillis()
@@ -812,7 +810,7 @@ object ClockNotif {
             val text = leftText(until - now) + ", ends at ${fmt(ctx, until)}" + (if (strict) " (strict)" else "")
             val span = (until - start).coerceAtLeast(1L)
             val pct = if (start > 0L) (((now - start) * 100L) / span).toInt().coerceIn(0, 100) else 0
-            val b = base(ctx, title, text)
+            val b = base(ctx, title, text, 4, 0)
                 .setOngoing(true).setShowWhen(true).setWhen(until).setUsesChronometer(true).setChronometerCountDown(true)
             nm(ctx).notify(FOCUS_ID, live(withProgress(b, pct), title, text, chipText(until - now), accent = 3).build())
         } catch (e: Exception) {
@@ -838,7 +836,7 @@ object ClockNotif {
             channel(ctx)
             val began = System.currentTimeMillis() - elapsed
             fun post() {
-                val n = live(clockStyle(ctx, base(ctx, "Stopwatch", "Running"), began, false, "Stopwatch / running"), chipText(System.currentTimeMillis() - began, up = true) + " elapsed", "Stopwatch, running", chipText(System.currentTimeMillis() - began, up = true), accent = 2)
+                val n = live(clockStyle(ctx, base(ctx, "Stopwatch", "Running", 2), began, false, "Stopwatch / running"), chipText(System.currentTimeMillis() - began, up = true) + " elapsed", "Stopwatch, running", chipText(System.currentTimeMillis() - began, up = true), accent = 2)
                     .setOngoing(true)
                     .build()
                 nm(ctx).notify(STOPWATCH_ID, n)
@@ -886,7 +884,7 @@ object ClockNotif {
     fun missed(ctx: Context, info: RingInfo) {
         try {
             channel(ctx)
-            val n = base(ctx, "Missed ${if (info.kind == "timer") "timer" else "alarm"}", (info.title + "  " + info.time + " " + info.suffix).trim())
+            val n = base(ctx, "Missed ${if (info.kind == "timer") "timer" else "alarm"}", (info.title + "  " + info.time + " " + info.suffix).trim(), if (info.kind == "timer") 3 else 0)
                 .setAutoCancel(true).build()
             nm(ctx).notify(7400 + Math.abs(info.id.hashCode() % 500), n)
         } catch (e: Exception) {
@@ -907,11 +905,11 @@ object ClockNotif {
                 },
             )
             val show = PendingIntent.getActivity(
-                ctx, 12, ctx.packageManager.getLaunchIntentForPackage(ctx.packageName),
+                ctx, 12, Intent(ctx, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val n = Notification.Builder(ctx, "koma_ring_fallback")
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(R.drawable.ic_stat_clock)
                 .setContentTitle(info.title)
                 .setContentText((info.time + " " + info.suffix).trim())
                 .setCategory(Notification.CATEGORY_ALARM)
@@ -974,7 +972,7 @@ object ClockNotif {
                 val pct = if (lead > 0L) (((lead - left) * 100L) / lead).toInt().coerceIn(0, 100) else 0
                 val text = leftText(left) + ", " + detail
                 val b = Notification.Builder(ctx, CH)
-                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setSmallIcon(R.drawable.ic_stat_clock)
                     .setContentTitle(title).setContentText(text).setContentIntent(open)
                     .setOnlyAlertOnce(true).setShowWhen(true).setWhen(at).setUsesChronometer(true).setChronometerCountDown(true)
                     .setTimeoutAfter(left.coerceAtLeast(1000L))

@@ -44,7 +44,10 @@ class KomaAppActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         state = HomeState(applicationContext)
-        val target = komaApps(state).firstOrNull { it.id == intent.getStringExtra(EXTRA_APP) }
+        // Opened from the phone's own launcher: the app is named by the entry used, and no extras are trusted.
+        val outside = fromLauncher(intent)
+        val id = if (outside) intent.component?.className?.substringAfterLast(".Koma")?.removeSuffix("Launch")?.lowercase() else intent.getStringExtra(EXTRA_APP)
+        val target = komaApps(state).firstOrNull { it.id == id }
         if (target == null) {
             finish()
             return
@@ -53,12 +56,12 @@ class KomaAppActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 28) setTaskDescription(ActivityManager.TaskDescription.Builder().setLabel(target.name).build())
         else @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(target.name))
         target.open()
-        applyExtras(intent)
+        if (!outside) applyExtras(intent)
         if (target.id == "phone") {
-            forCall = intent.getBooleanExtra(EXTRA_CALL, false)
+            forCall = !outside && intent.getBooleanExtra(EXTRA_CALL, false)
             // A call that rings over the lock screen needs the window to be allowed there from the start.
             if (forCall && Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
-            answerIfAsked(intent)
+            if (!outside) answerIfAsked(intent)
         }
         setContent {
             Box(Modifier.fillMaxSize()) {
@@ -77,6 +80,8 @@ class KomaAppActivity : ComponentActivity() {
         }
     }
 
+    private fun fromLauncher(i: Intent) = i.component?.className?.endsWith("Launch") == true
+
     private fun answerIfAsked(i: Intent) {
         if (i.getBooleanExtra(EXTRA_ANSWER, false)) {
             CallCenter.calls.firstOrNull { it.callState == android.telecom.Call.STATE_RINGING }?.let { CallCenter.answer(it) }
@@ -87,6 +92,8 @@ class KomaAppActivity : ComponentActivity() {
     /** A tile can ask for a particular clock tab, note or timer length when it opens the window. */
     private fun applyExtras(i: Intent) {
         if (i.hasExtra(EXTRA_TAB)) state.clockTab = i.getIntExtra(EXTRA_TAB, 0)
+        if (i.hasExtra(EXTRA_FOCUS)) state.focusTabReq = i.getIntExtra(EXTRA_FOCUS, 0)
+        i.getStringExtra(EXTRA_TASK)?.let { state.taskEditId = it }
         if (i.hasExtra(EXTRA_TIMER)) state.timerSec = i.getIntExtra(EXTRA_TIMER, 0)
         i.getStringExtra(EXTRA_NOTE)?.let { state.noteOpenId = it }
         i.getStringExtra(EXTRA_PAGE)?.let { state.settingsPage = it }
@@ -95,9 +102,10 @@ class KomaAppActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (fromLauncher(intent)) return
         setIntent(intent)
         answerIfAsked(intent)
-        if (intent.hasExtra(EXTRA_TAB) || intent.hasExtra(EXTRA_NOTE) || intent.hasExtra(EXTRA_PAGE) || intent.hasExtra(EXTRA_PTAB) || intent.hasExtra(EXTRA_DIAL)) {
+        if (intent.hasExtra(EXTRA_TAB) || intent.hasExtra(EXTRA_TASK) || intent.hasExtra(EXTRA_NOTE) || intent.hasExtra(EXTRA_PAGE) || intent.hasExtra(EXTRA_PTAB) || intent.hasExtra(EXTRA_DIAL)) {
             komaApps(state).firstOrNull { it.id == intent.getStringExtra(EXTRA_APP) }?.open?.invoke()
             applyExtras(intent)
         }
@@ -127,6 +135,10 @@ class KomaAppActivity : ComponentActivity() {
     companion object {
         const val EXTRA_APP = "koma_app"
         const val EXTRA_TAB = "koma_tab"
+        /** Which page of Focus to show: 0 session, 1 bags, 2 routines, 3 stats. */
+        const val EXTRA_FOCUS = "koma_focus_tab"
+        /** Open this reminder in the editor. */
+        const val EXTRA_TASK = "koma_task"
         const val EXTRA_NOTE = "koma_note"
         const val EXTRA_TIMER = "koma_timer"
         const val EXTRA_PAGE = "koma_page"

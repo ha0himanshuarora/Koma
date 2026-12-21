@@ -161,7 +161,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
                 ListRow("Call recordings", "Calls recorded in Koma", "mic", t[2 % t.size], onClick = { page = "recordings" })
                 ListRow("Duplicate contacts", "Find, merge and ignore repeats", "personadd", t[0], onClick = { page = "dupes" })
                 ListRow("Contact groups", "Delete groups you made", "users", t[1 % t.size], onClick = { page = "groups" })
-                ListRow("Deleted contacts", "Kept for 30 days, then gone for good", "trash", t[3 % t.size], onClick = { page = "trash" })
+                ListRow("Deleted contacts", "Kept for 30 days", "trash", t[3 % t.size], onClick = { page = "trash" })
                 ListRow("Clear call history", "Remove every call from Recents", "clock", t[4 % t.size], onClick = { clearAsk = true })
             }
             Group("PERMISSIONS", "Asked only when a feature needs it. You can take any back in the phone's app settings.") {
@@ -182,7 +182,7 @@ internal fun PhoneSettings(state: HomeState, book: PhoneBook?, msgs: MessagesSta
     }
     if (clearAsk) Sheet(onDismiss = { clearAsk = false }) {
         BasicText("CLEAR THE WHOLE CALL HISTORY?", style = monoStyle(pal.onGround.copy(alpha = 0.7f), 11, bold = true))
-        BasicText("This removes every call from this phone's log. It cannot be undone.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
+        BasicText("Removes every call from this phone's log. This can't be undone.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("CANCEL", surfaceColor(0.14f), pal.onGround, Modifier.weight(1f), height = 48) { clearAsk = false }
             Pill("CLEAR", Color(0xFFE5484D), Color.White, Modifier.weight(1f), height = 48) {
@@ -268,7 +268,7 @@ private fun ContactTrashPage(state: HomeState, onChanged: () -> Unit, onBack: ()
     var tick by remember { mutableIntStateOf(0) }
     val items = remember(tick) { ContactTrash.list(ctx) }
     AppPage(title = "Trash", sub = "", onBack = onBack, actions = {
-        if (items.isNotEmpty()) Pill("EMPTY", pal.tiles[0], pal.ink, height = 36) { state.confirm("Empty the trash?", "Every contact in it is deleted for good and cannot be brought back.") { ContactTrash.empty(ctx); tick++ } }
+        if (items.isNotEmpty()) CircleBtn("trash") { state.confirm("Delete everything in the trash?", "This can't be undone.", "DELETE FOREVER") { ContactTrash.empty(ctx); tick++ } }
     }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (items.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
@@ -287,7 +287,7 @@ private fun ContactTrashPage(state: HomeState, onChanged: () -> Unit, onBack: ()
                                 if (ok) { tick++; onChanged() }
                             }
                         },
-                        onDelete = { state.confirm("Delete ${item.name} for good?", "It cannot be brought back.") { ContactTrash.remove(ctx, item.id); tick++ } },
+                        onDelete = { state.confirm("Delete ${item.name} for good?", "This can't be undone.") { ContactTrash.remove(ctx, item.id); tick++ } },
                     )
                 }
             }

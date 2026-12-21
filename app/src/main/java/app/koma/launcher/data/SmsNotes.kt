@@ -1,5 +1,7 @@
 package app.koma.launcher.data
 
+import app.koma.launcher.R
+
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -72,7 +74,7 @@ object SmsNotes {
         if (sent != null) style.addMessage(sent, System.currentTimeMillis(), me)
 
         val b = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(R.drawable.ic_stat_messages)
             .setStyle(style)
             .setContentTitle(title)
             .setContentText(last.body.ifEmpty { "Picture message" })
@@ -104,7 +106,8 @@ object SmsNotes {
         }
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.notify(id(thread), b.build())
-        nm.notify(0x5300000 - 1, NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(android.R.drawable.stat_notify_chat).setGroup(GROUP).setGroupSummary(true).setAutoCancel(true).build())
+        nm.notify(0x5300000 - 1, NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_messages).setGroup(GROUP).setGroupSummary(true).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(ctx, 7611, komaAppIntent(ctx, "phone").putExtra(KomaAppActivity.EXTRA_PTAB, "messages"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
     }
 
     fun cancel(ctx: Context, thread: Long) {

@@ -1,5 +1,7 @@
 package app.koma.launcher.data
 
+import app.koma.launcher.R
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -523,7 +525,7 @@ object CallNotes {
         val decline = PendingIntent.getBroadcast(ctx, 3, Intent(ctx, CallActionReceiver::class.java).setAction(CallActionReceiver.DECLINE), FLAGS)
         val video = VideoProfile.isVideo(call.details.videoState)
         fun build(styled: Boolean) = NotificationCompat.Builder(ctx, CH_IN)
-            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setSmallIcon(R.drawable.ic_stat_phone)
             .setContentTitle(title)
             .setContentText(if (video) "Incoming video call" else "Incoming call")
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -548,7 +550,7 @@ object CallNotes {
         val connected = call.details.connectTimeMillis
         fun build(styled: Boolean, promoted: Boolean): android.app.Notification {
             val b = NotificationCompat.Builder(ctx, CH_ON)
-                .setSmallIcon(android.R.drawable.sym_action_call)
+                .setSmallIcon(R.drawable.ic_stat_phone)
                 .setContentTitle(title)
                 .setContentText(when (call.callState) {
                     Call.STATE_DIALING, Call.STATE_CONNECTING -> "Calling…"

@@ -313,12 +313,8 @@ fun ContactEditor(
             Pill("DISCARD", Color(0xFFE5484D), Color.White, Modifier.weight(1f), height = 48) { confirmDiscard = false; onClose() }
         }
     }
-    if (confirmDelete && onDelete != null) Sheet(onDismiss = { confirmDelete = false }) {
-        BasicText("DELETE ${initial.cleaned().let { c -> listOf(c.first, c.last).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "THIS CONTACT" } }.uppercase()}?", style = monoStyle(pal.onGround.copy(alpha = 0.7f), 11, bold = true))
-        BasicText("It is removed from this phone and from the account it syncs with.", style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("CANCEL", surfaceColor(0.14f), pal.onGround, Modifier.weight(1f), height = 48) { confirmDelete = false }
-            Pill("DELETE", Color(0xFFE5484D), Color.White, Modifier.weight(1f), height = 48) { confirmDelete = false; onDelete() }
-        }
+    if (confirmDelete && onDelete != null) {
+        val who = initial.cleaned().let { c -> listOf(c.first, c.last).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "this contact" } }
+        ConfirmSheet("Delete $who?", "It is removed from this phone and from the account it syncs with.", "DELETE", { confirmDelete = false }) { onDelete() }
     }
 }

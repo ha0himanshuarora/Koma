@@ -549,6 +549,21 @@ object SmsStore {
         setAlarm(ctx)
     }
 
+    /** Changes a waiting message's text and time. */
+    fun editScheduled(ctx: Context, id: Long, text: String, at: Long) {
+        SmsMeta.saveScheduled(ctx, SmsMeta.scheduled(ctx).map { if (it.id == id) SmsMeta.Scheduled(it.id, it.to, text, at, it.sub) else it })
+        setAlarm(ctx)
+    }
+
+    /** Takes a waiting message out of the schedule and returns it, so the caller can send it now. */
+    fun takeScheduled(ctx: Context, id: Long): SmsMeta.Scheduled? {
+        val all = SmsMeta.scheduled(ctx)
+        val s = all.firstOrNull { it.id == id } ?: return null
+        SmsMeta.saveScheduled(ctx, all.filter { it.id != id })
+        setAlarm(ctx)
+        return s
+    }
+
     /** Sets one alarm for the next message that is due. */
     fun setAlarm(ctx: Context) {
         val am = ctx.getSystemService(android.app.AlarmManager::class.java)
@@ -571,6 +586,10 @@ object SmsStore {
         for (s in due) sendText(ctx, s.to, s.text, s.sub)
         setAlarm(ctx)
     }
+
+    /** The thread already holding a conversation with exactly these people, or -1 when there is none yet. */
+    fun threadOf(ctx: Context, to: List<String>): Long =
+        threads(ctx).firstOrNull { t -> t.addresses.size == to.size && t.addresses.all { a -> to.any { SmsLogic.same(it, a) } } }?.id ?: -1L
 
     /** A thread id from the address, for deep links like sms:+91... */
     fun threadIdForNumber(ctx: Context, number: String): Long {

@@ -89,8 +89,8 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
     fun days(at: Long) = (30 - ((System.currentTimeMillis() - at) / 86_400_000L).toInt()).coerceAtLeast(0)
     PageFrame {
         PageBar("Trash", onBack = { ms.page = null }) {
-            if (threads.isNotEmpty() || keys.isNotEmpty()) Pill("EMPTY", pal.tiles[0], pal.ink, height = 36) {
-                state.confirm("Empty the trash?", "Everything in it is deleted for good and cannot be brought back.") {
+            if (threads.isNotEmpty() || keys.isNotEmpty()) CircleBtn("trash") {
+                state.confirm("Delete everything in the trash?", "This can't be undone.", "DELETE FOREVER") {
                     val ids = threads.keys.toList(); val gone = keys.keys.toList()
                     scope.launch {
                         withContext(Dispatchers.IO) { SmsStore.deleteThreads(ctx, ids); SmsStore.deleteMessages(ctx, gone) }
@@ -106,14 +106,14 @@ internal fun TrashPage(state: HomeState, ms: MessagesState) {
                     RestoreRow(
                         title = titles[id] ?: "Conversation", caption = "Conversation · ${days(at)} days left",
                         onRestore = { SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() },
-                        onDelete = { state.confirm("Delete this conversation for good?", "It cannot be brought back.") { scope.launch { withContext(Dispatchers.IO) { SmsStore.deleteThreads(ctx, listOf(id)) }; SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() } } },
+                        onDelete = { state.confirm("Delete this conversation for good?", "This can't be undone.") { scope.launch { withContext(Dispatchers.IO) { SmsStore.deleteThreads(ctx, listOf(id)) }; SmsMeta.restoreThreads(ctx, listOf(id)); tick++; ms.reload() } } },
                     )
                 }
                 msgs.forEach { f ->
                     RestoreRow(
                         title = f.m.body.ifEmpty { "Picture message" }, caption = "${f.title} · ${days(keys[f.m.key] ?: 0L)} days left", maxLines = 2,
                         onRestore = { SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() },
-                        onDelete = { state.confirm("Delete this message for good?", "It cannot be brought back.") { scope.launch { withContext(Dispatchers.IO) { SmsStore.deleteMessage(ctx, f.m.key) }; SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() } } },
+                        onDelete = { state.confirm("Delete this message for good?", "This can't be undone.") { scope.launch { withContext(Dispatchers.IO) { SmsStore.deleteMessage(ctx, f.m.key) }; SmsMeta.restoreMessages(ctx, listOf(f.m.key)); tick++; ms.reload() } } },
                     )
                 }
             }
@@ -127,22 +127,23 @@ internal fun ScheduledPage(state: HomeState, ms: MessagesState) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     val list = remember(tick) { SmsMeta.scheduled(ctx).sortedBy { it.at } }
+    var menu by remember { mutableStateOf<SmsMeta.Scheduled?>(null) }
     PageFrame {
         PageBar("Scheduled", onBack = { ms.page = null })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (list.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { BasicText("No scheduled messages", style = bodyStyle(pal.onGround.copy(alpha = 0.55f), 15)) }
             list.forEach { s ->
-                Row(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor(0.08f)).padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(KomaCorner(18.dp)).background(surfaceColor(0.08f)).clickable { menu = s }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(s.to.joinToString(", ") { SmsStore.nameOf(ctx, it) }, style = bodyStyle(pal.onGround, 15, medium = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         BasicText(s.text, style = bodyStyle(pal.onGround.copy(alpha = 0.75f), 14), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         BasicText((SmsLogic.dayLabel(s.at) + " · " + SmsLogic.clock(s.at)).uppercase(), style = monoStyle(pal.onGround.copy(alpha = 0.55f), 9))
                     }
-                    Pill("CANCEL", surfaceColor(0.14f), pal.onGround, height = 32) { SmsStore.cancelScheduled(ctx, s.id); tick++ }
                 }
             }
         }
     }
+    menu?.let { m -> ScheduledMenu(state, m, { menu = null }) { tick++ } }
 }
 
 /** The Messages half of the Phone settings page: becoming the messaging app, notifications, spam, blocking, categories and permission. */
@@ -164,6 +165,16 @@ internal fun MessagesSettings(state: HomeState, ms: MessagesState) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (isDefault) Group("MESSAGING APP") { ListRow("Koma is your messaging app", "Texts and pictures arrive here", "check", pal.tiles[0], trailing = { BasicText("ACTIVE", style = monoStyle(pal.onGround, 11, bold = true)) }) }
         else RoleCard(pal, "Koma has to be your messaging app to send and receive texts. RCS chats become plain texts.", onSetUp = { setUp() }, title = "MAKE KOMA YOUR MESSAGING APP")
+        Group("MESSAGES") {
+            ListRow("Starred messages", "", "star", pal.tiles[2 % pal.tiles.size], onClick = { ms.page = "starred" })
+            ListRow("Scheduled", "", "clock", pal.tiles[3 % pal.tiles.size], onClick = { ms.page = "scheduled" })
+            ListRow("Trash", "", "trash", pal.tiles[4 % pal.tiles.size], onClick = { ms.page = "trash" })
+            ListRow("Mark all as read", "", "all", pal.tiles[1 % pal.tiles.size], onClick = {
+                SmsStore.markAllRead(ctx)
+                ms.reload()
+                android.widget.Toast.makeText(ctx, "All messages marked as read", android.widget.Toast.LENGTH_SHORT).show()
+            })
+        }
         Group("NOTIFICATIONS") {
             SwitchRow("Message notifications", "Tap one to open the chat", notify) { notify = it; SmsMeta.setBool(ctx, "notify", it) }
             ListRow("Sound and look", "Choose in system settings", onClick = {
