@@ -15,6 +15,7 @@ import android.os.Looper
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.Connection
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
@@ -65,6 +66,8 @@ object CallCenter {
     val rev = mutableIntStateOf(0)
     val audio = mutableStateOf<CallAudioState?>(null)
     val ended = mutableStateOf<Ended?>(null)
+    /** The person left the call screen to dial another number; it comes back with the next call or from the bar over the keypad. */
+    val adding = mutableStateOf(false)
     /** The other side asked to turn this call into a video call. */
     val upgrade = mutableStateOf<Pair<Call, VideoProfile>?>(null)
     /** The size of the other side's video, once known. */
@@ -136,10 +139,19 @@ object CallCenter {
     /** Asks the other side to switch to [state] (video, or voice only). The screen follows at once; phones that never update the call's own state still show the right one. */
     fun requestVideo(call: Call, state: Int) {
         vlog("request video $state (details ${call.details.videoState}, state ${call.callState})")
-        call.videoCall?.sendSessionModifyRequest(VideoProfile(state)) ?: return
+        val vc = call.videoCall
+        if (vc == null) {
+            vlog("no video call object yet")
+            service?.let { toast(it.applicationContext, "Video isn't ready on this call yet. Try again in a moment") }
+            return
+        }
+        vc.sendSessionModifyRequest(VideoProfile(state))
         videoOverride[call] = state to call.details.videoState
         bump()
     }
+
+    /** How many times a failed switch to video has been asked again, per call. */
+    private val retries = HashMap<Call, Int>()
 
     /** Answers the other side's request to switch, and shows what was agreed. */
     fun answerVideo(call: Call, profile: VideoProfile) {
@@ -251,7 +263,22 @@ object CallCenter {
             // What the other side agreed to is what counts (it can be less than was asked, such as only sending); the status alone is unreliable on some phones.
             vlog("response status=$status asked=${requestedProfile?.videoState} got=${responseProfile?.videoState} details=${call.details.videoState}")
             val agreed = responseProfile?.videoState
-            if (agreed != null) videoOverride[call] = agreed to call.details.videoState
+            if (status == Connection.VideoProvider.SESSION_MODIFY_REQUEST_SUCCESS) {
+                retries.remove(call)
+                if (agreed != null) videoOverride[call] = agreed to call.details.videoState
+            } else {
+                // The switch did not happen, so the screen goes back to what the call really is rather than showing video that is not there.
+                videoOverride.remove(call)
+                val asked = requestedProfile?.videoState
+                val tries = retries[call] ?: 0
+                if (asked != null && tries < 2 && (status == Connection.VideoProvider.SESSION_MODIFY_REQUEST_FAIL || status == Connection.VideoProvider.SESSION_MODIFY_REQUEST_TIMED_OUT) && call.callState == Call.STATE_ACTIVE) {
+                    retries[call] = tries + 1
+                    main.postDelayed({ if (call.callState == Call.STATE_ACTIVE) requestVideo(call, asked) }, 1000L)
+                } else {
+                    retries.remove(call)
+                    service?.let { toast(it.applicationContext, if (status == Connection.VideoProvider.SESSION_MODIFY_REQUEST_REJECTED_BY_REMOTE) "They did not accept video" else "Video did not start. Try again") }
+                }
+            }
             bump()
         }
         override fun onCallSessionEvent(event: Int) {}
@@ -282,6 +309,7 @@ object CallCenter {
         checkVideoAsked(call)
         call.videoCall?.let { watchVideo(call, it) }
         ended.value = null
+        adding.value = false
         if (calls.isEmpty()) screenShown = false
         meta[call] = CallMeta(number, hidden, "", null, null, false, PhoneLogic.region(number), null, false)
         if (ringing) rang.add(call)
@@ -322,12 +350,13 @@ object CallCenter {
         calls.remove(call)
         meta.remove(call)
         videoOverride.remove(call)
+        retries.remove(call)
         lastVideo.remove(call)
         vlog("removed cause=${call.details.disconnectCause} video=${call.details.videoState}")
         // A call that rang and was never picked up (missed, declined, dropped by the caller) just ends: no page to say so.
         val incoming = rang.remove(call) || (Build.VERSION.SDK_INT >= 29 && call.details.callDirection == Call.Details.DIRECTION_INCOMING)
         val missed = incoming && connected <= 0
-        if (calls.isEmpty()) { CallRecorder.stop(); CallPill.hide() }
+        if (calls.isEmpty()) { CallRecorder.stop(); CallPill.hide(); adding.value = false }
         if (calls.isEmpty() && screenShown && !missed) {
             ended.value = Ended(m?.title.orEmpty(), secs, System.currentTimeMillis(), m?.number.orEmpty(), m?.known == true, m?.photo, m?.photoFull)
         }

@@ -134,6 +134,9 @@ internal fun CallLayer(activity: androidx.activity.ComponentActivity, palette: P
         // During a call Back puts the window away and the call goes on; after it, Back closes the screen.
         if (live) activity.moveTaskToBack(true) else { CallCenter.ended.value = null; onDone(false) }
     }
+    // While another number is being dialled the Phone app shows instead; Back returns to the call.
+    val adding = CallCenter.adding.value && live
+    androidx.activity.compose.BackHandler(enabled = adding) { CallCenter.adding.value = false }
     // The colours follow the window's live palette; they are also kept for the small call pill and the ring screens, and the status and navigation icons are made to suit them.
     androidx.compose.runtime.SideEffect { savePalette(ctx, palette) }
     LaunchedEffect(palette.isDark) {
@@ -142,7 +145,12 @@ internal fun CallLayer(activity: androidx.activity.ComponentActivity, palette: P
         c.isAppearanceLightNavigationBars = !palette.isDark
     }
     CompositionLocalProvider(LocalPalette provides palette, androidx.compose.foundation.LocalIndication provides NoIndication) {
-        Box(Modifier.fillMaxSize()) {
+        if (adding) {
+            // A floating way back to the call, over the keypad.
+            Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
+                Pill("BACK TO CALL", palette.tiles[0], palette.ink, Modifier, height = 40) { CallCenter.adding.value = false }
+            }
+        } else Box(Modifier.fillMaxSize()) {
             CallScreen(onClose = { CallCenter.ended.value = null; onDone(false) }, onLeave = { CallCenter.ended.value = null; onDone(true) })
         }
     }
@@ -172,7 +180,7 @@ private fun CallScreen(onClose: () -> Unit, onLeave: () -> Unit) {
         CallEndedScreen(CallPrefs.of(LocalContext.current).layout, ended, onClose, onLeave)
         return
     }
-    ActiveCall(call, onClose)
+    ActiveCall(call, onClose, onLeave)
 }
 
 /** True when the two calls are already one: one is in the conference of the other, or both are in the same conference. */
@@ -180,7 +188,7 @@ private fun joined(a: Call, b: Call): Boolean =
     a.parent === b || b.parent === a || (a.parent != null && a.parent === b.parent) || a in b.children || b in a.children
 
 @Composable
-private fun ActiveCall(call: Call, onClose: () -> Unit) {
+private fun ActiveCall(call: Call, onClose: () -> Unit, onLeave: () -> Unit) {
     val pal = LocalPalette.current
     val ctx = LocalContext.current
     val cp = CallPrefs.of(ctx)
@@ -427,7 +435,7 @@ private fun ActiveCall(call: Call, onClose: () -> Unit) {
                             val holdable = state == Call.STATE_HOLDING || (call.details.callCapabilities and Call.Details.CAPABILITY_HOLD) != 0
                             CallKey(layout, "pause", if (state == Call.STATE_HOLDING) "RESUME" else "HOLD", state == Call.STATE_HOLDING, holdable, accent, onAccent, fg, it) { if (state == Call.STATE_HOLDING) CallCenter.switchTo(ctx, call) else call.hold() }
                         }
-                        add { CallKey(layout, "plus", "ADD CALL", false, true, accent, onAccent, fg, it) { PhoneLaunch.open(ctx, "keypad", "") } }
+                        add { CallKey(layout, "plus", "ADD CALL", false, true, accent, onAccent, fg, it) { CallCenter.adding.value = true; onLeave(); PhoneLaunch.open(ctx, "keypad", "") } }
                         if (canMerge) add {
                             CallKey(layout, "users", "MERGE", false, true, accent, onAccent, fg, it) {
                                 CallCenter.merge(ctx, call)

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.koma.launcher.data.CallCenter
 import app.koma.launcher.data.CallMeta
+import app.koma.launcher.data.callState
 
 /*
  * Video calls: one live picture that moves between the call screen's own spot (a tile, a block, a framed square, depending on the
@@ -86,11 +87,22 @@ internal fun cameraId(ctx: Context, front: Boolean): String? = try {
 @Composable
 internal fun VideoFeed(call: Call, mod: Modifier, style: FeedStyle, front: Boolean, cameraGranted: Boolean) {
     val ctx = LocalContext.current
+    // Read so the picture is set up again when the call's video object appears or the call changes state, not only when something else redraws the screen.
+    CallCenter.rev.intValue
     val vc = call.videoCall ?: return
-    val sending = VideoProfile.isTransmissionEnabled(CallCenter.videoStateOf(call))
+    val videoState = CallCenter.videoStateOf(call)
+    val peer = CallCenter.peerSize.value
+    val sending = VideoProfile.isTransmissionEnabled(videoState)
+    var display by remember(vc) { mutableStateOf<Surface?>(null) }
+    // The network starts the other side's picture a moment after the call is up, after the screen's surface already exists. Handing the surface over
+    // again when the call connects, the video state changes or the other side's size becomes known makes it show without any button being pressed.
+    DisposableEffect(vc, display, videoState, peer, call.callState) {
+        display?.let { try { vc.setDisplaySurface(it) } catch (e: Exception) { } }
+        onDispose { }
+    }
     // The camera is opened once the small self view has a surface to draw on; opening it earlier shows nothing until the camera is switched.
     var previewOn by remember(vc) { mutableStateOf(false) }
-    DisposableEffect(vc, front, cameraGranted, sending, previewOn) {
+    DisposableEffect(vc, front, cameraGranted, sending, previewOn, call.callState) {
         if (cameraGranted && sending && previewOn) {
             try {
                 vc.setCamera(cameraId(ctx, front))
@@ -102,7 +114,7 @@ internal fun VideoFeed(call: Call, mod: Modifier, style: FeedStyle, front: Boole
     }
     DisposableEffect(vc) { onDispose { try { vc.setCamera(null); vc.setPreviewSurface(null); vc.setDisplaySurface(null) } catch (e: Exception) { } } }
     Box(mod.clip(style.shape).background(Color.Black)) {
-        SurfaceBox(Modifier.fillMaxSize()) { s -> try { vc.setDisplaySurface(s) } catch (e: Exception) { } }
+        SurfaceBox(Modifier.fillMaxSize()) { s -> display = s; try { vc.setDisplaySurface(s) } catch (e: Exception) { } }
         // A fixed shade, drawn once: darker at the bottom so the words and buttons over the picture stay readable.
         Box(
             Modifier.fillMaxSize().background(

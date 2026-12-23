@@ -86,11 +86,14 @@ object SmsNotes {
             .setShowWhen(true)
             .setGroup(GROUP)
             .setContentIntent(PendingIntent.getActivity(ctx, id(thread), open(ctx, thread), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-        val reply = androidx.core.app.RemoteInput.Builder(SmsActions.KEY_REPLY).setLabel("Reply").build()
-        b.addAction(
-            NotificationCompat.Action.Builder(0, "Reply", pi(ctx, thread, SmsActions.REPLY, mutable = true) { it.putStringArrayListExtra("to", ArrayList(addresses)) })
-                .addRemoteInput(reply).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build(),
-        )
+        // Company senders and short codes take no replies, so they get no reply button and no suggested replies.
+        if (addresses.any { SmsLogic.canReach(it) }) {
+            val reply = androidx.core.app.RemoteInput.Builder(SmsActions.KEY_REPLY).setLabel("Reply").build()
+            b.addAction(
+                NotificationCompat.Action.Builder(0, "Reply", pi(ctx, thread, SmsActions.REPLY, mutable = true) { it.putStringArrayListExtra("to", ArrayList(addresses)) })
+                    .addRemoteInput(reply).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build(),
+            )
+        }
         b.addAction(NotificationCompat.Action.Builder(0, "Mark as read", pi(ctx, thread, SmsActions.READ)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).build())
         val code = if (sent == null) SmsLogic.otp(last.body) else null
         if (code != null) b.addAction(NotificationCompat.Action.Builder(0, "Copy $code", pi(ctx, thread, SmsActions.COPY) { it.putExtra("code", code) }).build())
