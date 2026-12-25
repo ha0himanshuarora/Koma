@@ -918,13 +918,13 @@ fun Sheet(onDismiss: () -> Unit, float: Boolean = true, header: (@Composable Col
  * as a card above the bottom of the screen, like the sheets over a bottom pill. Like [Sheet], it belongs at the page root.
  */
 @Composable
-fun ConfirmSheet(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmSheet(title: String, text: String, action: String, onDismiss: () -> Unit, glyph: String = "trash", onConfirm: () -> Unit) {
     val pal = LocalPalette.current
-    Sheet(onDismiss = onDismiss, float = true, header = { Glyph("trash", pal.onGround, 28.dp, 2f) }) {
+    Sheet(onDismiss = onDismiss, float = true, header = { Glyph(glyph, pal.onGround, 28.dp, 2f) }) {
         BasicText(title, style = dispStyle(pal.onGround, 20))
         if (text.isNotBlank()) BasicText(text, style = bodyStyle(pal.onGround.copy(alpha = 0.7f), 14))
         Group {
-            DeleteRow(action.lowercase().replaceFirstChar { it.uppercase() }) { onDismiss(); onConfirm() }
+            DeleteRow(action.lowercase().replaceFirstChar { it.uppercase() }, glyph = glyph) { onDismiss(); onConfirm() }
             ListRow("Cancel", "", "close", onClick = onDismiss)
         }
     }
@@ -932,9 +932,9 @@ fun ConfirmSheet(title: String, text: String, action: String, onDismiss: () -> U
 
 /** A row that deletes something: red text and a red bin. Meant for a list of choices, and for the yes of a confirmation. */
 @Composable
-fun DeleteRow(title: String, sub: String = "", onClick: () -> Unit) {
+fun DeleteRow(title: String, sub: String = "", glyph: String = "trash", onClick: () -> Unit) {
     val red = Color(0xFFE5484D)
-    ListRow(title, sub, leading = { Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { Glyph("trash", red, 22.dp, 2.2f) } }, titleColor = red, onClick = onClick)
+    ListRow(title, sub, leading = { Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { Glyph(glyph, red, 22.dp, 2.2f) } }, titleColor = red, onClick = onClick)
 }
 
 /**

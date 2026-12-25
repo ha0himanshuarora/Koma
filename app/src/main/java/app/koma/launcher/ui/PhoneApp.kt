@@ -919,6 +919,33 @@ private fun RowScope.EntryAction(glyph: String, label: String, pal: Palette, pri
 }
 
 
+/** The number in the dialer. Tap it to copy; hold it to paste a number from the clipboard in its place. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun NumberDisplay(typed: String, size: Int, pal: Palette, onTyped: (String) -> Unit, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    Box(
+        modifier.clip(KomaCorner(14.dp)).combinedClickable(
+            onClick = {
+                if (typed.isNotEmpty()) {
+                    ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Number", typed))
+                    android.widget.Toast.makeText(ctx, "Number copied", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            onLongClick = {
+                val clip = ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip
+                val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                val number = text.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }.take(24)
+                if (number.isEmpty()) android.widget.Toast.makeText(ctx, "No number to paste", android.widget.Toast.LENGTH_SHORT).show() else onTyped(number)
+            },
+        ).padding(horizontal = 14.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true))
+        else BasicText(typed, style = dispStyle(pal.onGround, size), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /**
  * The keypad: the number so far, contacts that fit it, twelve keys, and the call button. The first press of call fills in the best match's
  * number when it differs from what was typed; the next one rings. Swiping up on the suggestions stretches them over the keys' place, with a
@@ -951,9 +978,9 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                         }
                     }
                 }
-                if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true), modifier = Modifier.padding(vertical = 10.dp))
+                if (typed.isEmpty()) NumberDisplay("", 0, pal, onTyped, Modifier.padding(vertical = 4.dp))
                 else {
-                    BasicText(typed, style = dispStyle(pal.onGround, if (typed.length > 13) 24 else 32), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    NumberDisplay(typed, if (typed.length > 13) 24 else 32, pal, onTyped, Modifier.padding(top = 4.dp))
                     if (!fill && !saved) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 30) { onAdd(typed) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1012,9 +1039,9 @@ private fun Dialer(book: PhoneBook, typed: String, onTyped: (String) -> Unit, pa
                 }
                 AnimatedVisibility(!full, enter = fadeIn(spec) + expandVertically(tween(280, easing = FastOutSlowInEasing)), exit = fadeOut(spec) + shrinkVertically(tween(280, easing = FastOutSlowInEasing))) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 10.dp)) {
-                        if (typed.isEmpty()) BasicText("ENTER A NUMBER", style = monoStyle(pal.onGround.copy(alpha = 0.4f), 11, bold = true), modifier = Modifier.padding(bottom = 6.dp))
+                        if (typed.isEmpty()) NumberDisplay("", 0, pal, onTyped, Modifier.padding(bottom = 2.dp))
                         else {
-                            BasicText(typed, style = dispStyle(pal.onGround, if (typed.length > 13) 26 else 36), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+                            NumberDisplay(typed, if (typed.length > 13) 26 else 36, pal, onTyped, Modifier.padding(bottom = 4.dp))
                             if (!fill && !saved) Pill("ADD TO CONTACTS", surfaceColor(0.12f), pal.onGround, height = 32) { onAdd(typed) }
                         }
                     }

@@ -206,6 +206,7 @@ private fun Hub(state: HomeState) {
 @Composable
 private fun HomePage(state: HomeState) {
     val pal = state.palette
+    val scope = rememberCoroutineScope()
     val t = pal.tiles
     fun go(page: String) {
         state.settingsPage = page
@@ -225,6 +226,11 @@ private fun HomePage(state: HomeState) {
             })
             ListRow("Looks", state.looks.size.let { if (it == 0) "" else "$it saved" }, "palette", t[4 % t.size], onClick = { go("looks") })
             ListRow("Theme", if (state.prefs.follow) "Following your wallpaper" else pal.name, "palette", t[0 % t.size], onClick = { go("colour") })
+        }
+        Group("RESET") {
+            ListRow("Reset home layout", "Notes and reminders stay", "refresh", t[3 % t.size], onClick = {
+                state.confirm("Reset home layout?", "Tiles go back to how Koma first set them up. Notes and reminders stay.", "RESET", "refresh") { scope.launch { state.resetLayout() } }
+            })
         }
         if (state.today) Group("TODAY HEADER", hint = "The clock and weather above the grid. Tap the clock to open the Clock app.") {
             Dropdown(
@@ -1152,7 +1158,6 @@ private fun SystemPage(state: HomeState) {
     val pal = state.palette
     val t = pal.tiles
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     fun open(action: String) {
         try {
             ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1172,9 +1177,6 @@ private fun SystemPage(state: HomeState) {
             ListRow("Location", "", "sun", t[0 % t.size], onClick = { state.request(Manifest.permission.ACCESS_COARSE_LOCATION) }, trailing = { Status(state.locationGranted, "ALLOWED", "ALLOW") })
             ListRow("Contacts", "", "users", t[1 % t.size], onClick = { state.request(Manifest.permission.READ_CONTACTS) }, trailing = { Status(state.contactsGranted, "ALLOWED", "ALLOW") })
             ListRow("Call log", "", "phone", t[2 % t.size], onClick = { state.request(Manifest.permission.READ_CALL_LOG) }, trailing = { Status(state.callsGranted, "ALLOWED", "ALLOW") })
-        }
-        Group("RESET") {
-            ListRow("Reset home layout", "Notes and reminders stay", "trash", t[3 % t.size], onClick = { scope.launch { state.resetLayout() } })
         }
         BasicText("Everything stays on your phone.", style = monoStyle(pal.onGround.copy(alpha = 0.5f), 10))
     }

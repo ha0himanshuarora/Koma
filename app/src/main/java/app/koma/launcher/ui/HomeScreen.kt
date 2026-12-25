@@ -328,7 +328,7 @@ fun HomeScreen(state: HomeState, homePress: Int, homeInApp: Boolean = false) {
                 if ((state.screen == Screen.Home && free) || (state.screen == Screen.Drawer && state.openFolderId == null)) EdgeStrips(state)
             }
             state.focusDone?.let { FocusDoneScreen(state, it) }
-            state.confirmAsk?.let { c -> ConfirmSheet(c.title, c.text, c.action, onDismiss = { state.confirmAsk = null }, onConfirm = c.onYes) }
+            state.confirmAsk?.let { c -> ConfirmSheet(c.title, c.text, c.action, onDismiss = { state.confirmAsk = null }, glyph = c.glyph, onConfirm = c.onYes) }
             state.strictAsk?.let { go -> StrictConfirm(state, onConfirm = { state.strictAsk = null; go() }, onCancel = { state.strictAsk = null }) }
             if (state.standaloneExit == null) TourOverlay(state)
         }

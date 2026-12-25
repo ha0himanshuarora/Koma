@@ -545,7 +545,7 @@ fun PhotoTile(bg: Color, ink: Color, cfg: app.koma.launcher.data.PhotoCfg, pal: 
     }
     Box(Modifier.fillMaxSize().clip(TileShape).background(bg)) {
         val b = bmp
-        if (b != null) Image(bitmap = b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (b != null) Image(bitmap = b, contentDescription = null, contentScale = if (cfg.fit) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Glyph("pics", ink, 26.dp, 2f)
             BasicText(if (uri.isBlank()) "Tap to choose a photo" else "Photo unavailable", style = display(14.sp, ink, 0.em, 1.05f))
@@ -770,6 +770,18 @@ fun FocusTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                     } else {
                         BasicText(if (today > 0) "${mins(today)} today" else "Not started", style = display(18.sp, fg, 0.em, 1f), maxLines = 1)
                     }
+                }
+                if (on && w >= 4) {
+                    // Running on a full-width strip: today's total and the last seven days, lit where focus ran.
+                    Spacer(Modifier.width(10.dp))
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BasicText("TODAY ${mins(today)}", style = label(fg, 10.sp, bold = true), maxLines = 1)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            week.forEach { d -> Box(Modifier.size(12.dp).clip(KomaCorner(4.dp)).background(if (d) fg else fg.copy(alpha = 0.25f))) }
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Glyph("lock", fg, 22.dp, 2f)
                 }
                 if (!on) {
                     Spacer(Modifier.width(10.dp))

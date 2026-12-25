@@ -37,6 +37,8 @@ data class PhotoCfg(
     val tone: Int = -1,
     /** A soft shade behind the text so it stays readable on any picture. */
     val shade: Boolean = true,
+    /** Show the whole picture instead of filling the tile and cropping the edges. */
+    val fit: Boolean = false,
 )
 
 object PhotoArg {
@@ -44,7 +46,7 @@ object PhotoArg {
         if (arg.startsWith("{")) {
             try {
                 val o = org.json.JSONObject(arg)
-                return PhotoCfg(o.optString("uri", ""), o.optString("text", ""), o.optInt("pos", 6).coerceIn(0, 8), o.optString("size", "m"), o.optInt("tone", -1), o.optBoolean("shade", true))
+                return PhotoCfg(o.optString("uri", ""), o.optString("text", ""), o.optInt("pos", 6).coerceIn(0, 8), o.optString("size", "m"), o.optInt("tone", -1), o.optBoolean("shade", true), o.optBoolean("fit", false))
             } catch (e: Exception) {
             }
         }
@@ -53,7 +55,7 @@ object PhotoArg {
 
     /** The plain address while there is no text and nothing else to keep, so older tiles stay as they were. */
     fun encode(c: PhotoCfg): String = org.json.JSONObject()
-        .put("uri", c.uri).put("text", c.text).put("pos", c.pos).put("size", c.size).put("tone", c.tone).put("shade", c.shade).toString()
+        .put("uri", c.uri).put("text", c.text).put("pos", c.pos).put("size", c.size).put("tone", c.tone).put("shade", c.shade).put("fit", c.fit).toString()
 }
 
 object Words {

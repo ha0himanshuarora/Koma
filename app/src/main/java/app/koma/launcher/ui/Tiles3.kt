@@ -428,6 +428,28 @@ fun TimerTile(state: HomeState, tileId: String, w: Int, h: Int, bg: Color, ink: 
                 }
                 TimeFit(time, fg, 22, Modifier.fillMaxWidth())
             }
+        } else if (h == 1 && w >= 4) {
+            // A full-width strip: the time, quick lengths to pick (or the progress while it runs), and the buttons.
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(title, style = label(fg, 10.sp, bold = true), maxLines = 1)
+                    TimeFit(time, fg, 34, Modifier.fillMaxWidth())
+                }
+                if (idle) Row(Modifier.weight(1.3f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15, 30).forEach { m -> PillBtn("${m}m", fg, fill, m == mins, Modifier.weight(1f).height(34.dp)) { pickMin(m) } }
+                } else Column(Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (running) {
+                        val at = java.time.Instant.ofEpochMilli(end).atZone(java.time.ZoneId.systemDefault())
+                        BasicText(
+                            "RINGS " + at.format(DateTimeFormatter.ofPattern(if (app.koma.launcher.data.TimeFmt.is24()) "HH:mm" else "h:mm a")).uppercase(),
+                            style = label(fg.copy(alpha = 0.75f), 10.sp, bold = true), maxLines = 1, softWrap = false,
+                        )
+                    }
+                    Segments(Modifier.fillMaxWidth())
+                }
+                if (!idle) RoundBtn("close", fg, fill, 30.dp, filled = false) { stop() }
+                RoundBtn(playGlyph, fg, fill, 40.dp) { primary() }
+            }
         } else if (h == 1) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -595,6 +617,17 @@ fun StopwatchTile(w: Int, h: Int, bg: Color, ink: Color) {
                 }
                 TimeFit(Stopwatch.format(ms, false), fg, 22, Modifier.fillMaxWidth())
             }
+        } else if (h == 1 && w >= 4) {
+            // A full-width strip: the time, the latest laps, and the buttons.
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(name, style = label(fg, 10.sp, bold = true), maxLines = 1, softWrap = false)
+                    TimeFit(Stopwatch.format(ms, true), fg, 36, Modifier.fillMaxWidth())
+                }
+                Box(Modifier.weight(1.1f), contentAlignment = Alignment.CenterStart) { LapRows(2) }
+                Secondary()
+                RoundBtn(playGlyph, fg, fill, 40.dp) { Stopwatch.toggle() }
+            }
         } else if (h == 1) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -654,6 +687,24 @@ private fun MiniToggle(on: Boolean, fg: Color, bg: Color, onChange: (Boolean) ->
     }
 }
 
+/** The seven days of the week as small squares: the ones an alarm rings on are filled, today is ringed. */
+@Composable
+private fun DayStrip(ringDays: Int, todayBit: Int, ink: Color, bg: Color, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, d ->
+            val lit = ringDays and (1 shl i) != 0
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(8.dp))
+                    .background(if (lit) ink else ink.copy(alpha = 0.13f))
+                    .then(if (i == todayBit) Modifier.border(1.5.dp, ink, KomaCorner(8.dp)) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(d, style = label(if (lit) bg else ink.copy(alpha = 0.55f), 9.sp, bold = true), maxLines = 1)
+            }
+        }
+    }
+}
+
 /** Every alarm in a list, next one first, each with a small switch. Tap anywhere else to open the Clock app. */
 @Composable
 fun AlarmsTile(w: Int, h: Int, bg: Color, ink: Color, alarms: List<app.koma.launcher.data.Alarm>, onToggle: (String, Boolean) -> Unit) {
@@ -683,6 +734,27 @@ fun AlarmsTile(w: Int, h: Int, bg: Color, ink: Color, alarms: List<app.koma.laun
                     else BasicText("OFF", style = display(20.sp, ink, (-0.03).em, 1f), maxLines = 1)
                     if (next != null && ampm(next.first).isNotEmpty()) BasicText(ampm(next.first), style = label(ink.copy(alpha = 0.7f), 9.sp, bold = true))
                 }
+            }
+        } else if (h == 1 && w >= 4) {
+            // A full-width strip: the next alarm, which days it rings on, and its switch.
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(if (next != null) "NEXT ALARM / " + inText(next.second!!) else "ALARMS", style = label(ink, 10.sp, bold = true), maxLines = 1)
+                    if (next != null) TimeFit((clock(next.first) + " " + ampm(next.first)).trim(), ink, 30, Modifier.fillMaxWidth())
+                    else BasicText("None on", style = display(26.sp, ink, (-0.03).em, 1f), maxLines = 1)
+                }
+                if (next != null) {
+                    val ha = next.first
+                    val ringDays = if (ha.days == 0) (next.second?.let { 1 shl (it.dayOfWeek.value - 1) } ?: 0) else ha.days
+                    Column(Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        BasicText(
+                            (if (ha.label.isNotBlank()) ha.label.uppercase() + " / " else "") + days(ha),
+                            style = label(ink.copy(alpha = 0.75f), 10.sp, bold = true), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        DayStrip(ringDays, now.dayOfWeek.value - 1, ink, bg, Modifier.fillMaxWidth().height(22.dp))
+                    }
+                    MiniToggle(true, ink, bg) { onToggle(ha.id, it) }
+                } else Glyph("alarm", ink, 22.dp, 2f)
             }
         } else if (h == 1) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -735,19 +807,7 @@ fun AlarmsTile(w: Int, h: Int, bg: Color, ink: Color, alarms: List<app.koma.laun
                     val ringDays = if (ha.days == 0) (hero.second?.let { 1 shl (it.dayOfWeek.value - 1) } ?: 0) else ha.days
                     val todayBit = now.dayOfWeek.value - 1
                     Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, d ->
-                                val lit = ringDays and (1 shl i) != 0
-                                Box(
-                                    Modifier.weight(1f).fillMaxHeight().clip(KomaCorner(8.dp))
-                                        .background(if (lit) ink else ink.copy(alpha = 0.13f))
-                                        .then(if (i == todayBit) Modifier.border(1.5.dp, ink, KomaCorner(8.dp)) else Modifier),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    BasicText(d, style = label(if (lit) bg else ink.copy(alpha = 0.55f), 9.sp, bold = true), maxLines = 1)
-                                }
-                            }
-                        }
+                        DayStrip(ringDays, todayBit, ink, bg, Modifier.weight(1f).fillMaxHeight())
                         if (h == 2 && w >= 3 && others.isNotEmpty()) {
                             others.take(if (w >= 4) 2 else 1).forEach { (a, _, on) ->
                                 Box(

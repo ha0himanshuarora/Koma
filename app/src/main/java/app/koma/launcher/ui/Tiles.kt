@@ -467,7 +467,14 @@ fun ClockTile(w: Int, h: Int, bg: Color, ink0: Color, style: String, seconds: Bo
             // Wide strip: time (or a small dial) left, date right.
             h == 1 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (style == "analog") AnalogFace(now, ink, accent, Modifier.size(boxH), bg.opaque())
-                else ToneFit(if (w >= 2) tm else "$hh:$mm", tone, ink, bg.opaque(), strokePx, timeStyle, Modifier.weight(1f).fillMaxHeight(), align = Alignment.CenterStart)
+                else ToneFit(if (w >= 2) tm else "$hh:$mm", tone, ink, bg.opaque(), strokePx, timeStyle, Modifier.weight(if (w >= 4) 1.3f else 1f).fillMaxHeight(), align = Alignment.CenterStart)
+                // A full-width strip also shows how far through the day it is.
+                if (w >= 4) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth().height(3.dp).clip(KomaPill).background(ink.copy(alpha = 0.25f))) {
+                        Box(Modifier.fillMaxWidth(dayPct / 100f).fillMaxHeight().background(ink))
+                    }
+                    BasicText("WEEK $weekNo / $dayPct% OF THE DAY", style = lab, maxLines = 1)
+                }
                 if (w >= 3 || style == "analog") BasicText(date, style = lab)
             }
             style == "thin" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {

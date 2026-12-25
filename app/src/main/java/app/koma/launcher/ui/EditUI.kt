@@ -375,6 +375,7 @@ private fun KindOptions(state: HomeState, tile: Tile) {
                     state.sheetId = null
                     state.photoRequest = tile.id
                 })
+                SwitchRow("Show the whole picture", "Off fills the tile and crops the edges", c.fit) { save(c.copy(fit = it)) }
             }
             Group("TEXT", hint = "A word or a quote on the picture. Leave it empty for just the photo.") {
                 GroupPad {

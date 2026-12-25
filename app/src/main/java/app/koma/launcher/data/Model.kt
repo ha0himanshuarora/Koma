@@ -8,6 +8,9 @@ fun Kind.sizesFor(cols: Int): List<Pair<Int, Int>> =
  * What a tile shows. [sizes] lists the (columns, rows) footprints the tile supports; the first is the default.
  * [title] and [desc] are shown in the Add component picker.
  */
+/** Photo: the usual shapes first, then every width 1 to 4 by every height 1 to 8, so any picture has a close fit. */
+private val photoSizes: List<Pair<Int, Int>> = listOf(2 to 2, 4 to 2, 2 to 1, 1 to 1).let { first -> first + (1..8).flatMap { h -> (1..4).map { it to h } }.filter { it !in first } }
+
 enum class Kind(val title: String, val desc: String, val sizes: List<Pair<Int, Int>>) {
     CLOCK("Clock", "Six looks that adapt to the size.", listOf(3 to 3, 4 to 2, 3 to 2, 2 to 2, 2 to 1, 4 to 1, 1 to 1, 4 to 4)),
     DATE("Date", "Today's date, nice and big.", listOf(1 to 1, 2 to 1, 2 to 2)),
@@ -23,7 +26,7 @@ enum class Kind(val title: String, val desc: String, val sizes: List<Pair<Int, I
     TOGGLE("Quick switch", "Torch, Wi-Fi, Bluetooth or Do Not Disturb.", listOf(1 to 1)),
     REMINDERS("Reminders", "What's coming up, with alerts at the time you set.", listOf(2 to 2, 2 to 1, 4 to 2)),
     NOTE("Notes", "Your latest note. Tap to write.", listOf(2 to 2, 2 to 1, 4 to 2)),
-    PHOTO("Photo", "One picture you love.", listOf(2 to 2, 4 to 2, 2 to 1, 1 to 1)),
+    PHOTO("Photo", "One picture you love. Any size, up to 4 wide and 8 tall.", photoSizes),
     SCREENTIME("Screen time", "How long you've been on your phone.", listOf(2 to 2, 2 to 1, 4 to 1)),
     FOCUS("Focus", "Block distractions for a while and see the time left.", listOf(2 to 2, 2 to 1, 4 to 1, 4 to 2, 1 to 1, 3 to 3, 3 to 2, 4 to 4)),
     STACK("Stack", "Several tiles in one spot. Swipe to flip through.", listOf(2 to 2, 4 to 2, 2 to 1, 4 to 1, 1 to 1, 4 to 3, 4 to 4, 3 to 3, 3 to 2)),

@@ -120,6 +120,19 @@ fun SleepTile(state: HomeState, w: Int, h: Int, bg: Color, ink: Color) {
                     if (ws.isNotEmpty()) BasicText(ws, style = label(fg.copy(alpha = 0.7f), 9.sp, bold = true))
                 }
             }
+            h == 1 && w >= 4 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                // A full-width strip: bedtime and wake-up side by side, then the buttons.
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(status, style = label(fg, 10.sp, bold = true), maxLines = 1, softWrap = false)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SlpFit(bt, fg, 26, Modifier.weight(1f).clickable { Sleep.editing = 1 }, small = bs)
+                        BasicText("TO", style = label(fg.copy(alpha = 0.6f), 9.sp, bold = true))
+                        SlpFit(wt, fg, 26, Modifier.weight(1f).clickable { Sleep.editing = 2 }, small = ws)
+                    }
+                }
+                SlpPill(if (night) "OPEN" else "START", fg, fill, true, Modifier.size(width = 78.dp, height = 34.dp)) { start() }
+                SlpBtn(if (playing) "pause" else soundGlyph(kind), fg, fill, 34.dp) { toggleSound(kind) }
+            }
             h == 1 -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clickable { Sleep.editing = 2 }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     BasicText(if (w >= 4) "$status / WAKE UP" else status, style = label(fg, 10.sp, bold = true), maxLines = 1, softWrap = false)
